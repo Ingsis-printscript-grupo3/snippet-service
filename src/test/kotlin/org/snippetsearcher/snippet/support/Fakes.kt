@@ -1,6 +1,7 @@
 package org.snippetsearcher.snippet.support
 
 import org.snippetsearcher.snippet.common.DownstreamException
+import org.snippetsearcher.snippet.common.InvalidRequestException
 import org.snippetsearcher.snippet.language.ExecutionResult
 import org.snippetsearcher.snippet.language.FormattingResult
 import org.snippetsearcher.snippet.language.LanguageRegistry
@@ -174,6 +175,18 @@ class FakePermissionClient : PermissionClient {
     private val permissions = mutableMapOf<Pair<UUID, String>, Access>()
     var failGrant = false
 
+    // usuarios que el directorio no conoce
+    val unknownUsers = mutableSetOf<String>()
+
+    override fun grantRead(
+        snippetId: UUID,
+        userId: String,
+    ) {
+        if (failGrant) throw DownstreamException("permission-service")
+        if (userId in unknownUsers) throw InvalidRequestException("El usuario '$userId' no existe")
+        permissions.putIfAbsent(snippetId to userId, Access.READ)
+    }
+
     fun share(
         snippetId: UUID,
         userId: String,
@@ -188,6 +201,7 @@ class FakePermissionClient : PermissionClient {
 
     fun reset() {
         permissions.clear()
+        unknownUsers.clear()
         failGrant = false
     }
 

@@ -7,6 +7,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.HttpHeaders
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.options
 
 private const val UI_ORIGIN = "http://localhost:5173"
@@ -39,6 +40,17 @@ class CorsConfigTest(
                 header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET")
             }.andExpect {
                 status { isForbidden() }
+            }
+    }
+
+    // lo que no esta en esta lista el navegador no se lo deja leer a una UI de otro origen
+    @Test
+    fun `the UI can read the job and the downloaded file name`() {
+        mockMvc
+            .get("/file-types") { header(HttpHeaders.ORIGIN, UI_ORIGIN) }
+            .andExpect {
+                status { isOk() }
+                header { string(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, "Location, X-Job-Id, Content-Disposition") }
             }
     }
 }
