@@ -43,6 +43,11 @@ class SnippetAccess(
         userId: String,
     ) = permissions.grantOwner(id, userId)
 
+    fun grantRead(
+        id: UUID,
+        userId: String,
+    ) = permissions.grantRead(id, userId)
+
     fun revokeAll(id: UUID) = permissions.deleteAll(id)
 
     // sin ningun permiso es 404 y no 403: no se le confirma a nadie que el snippet existe.
