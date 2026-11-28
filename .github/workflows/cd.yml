@@ -13,6 +13,13 @@ permissions:
   contents: read
   packages: write
 
+# los runs de una misma rama corren de a uno: si se mergean dos PRs seguidos, el deploy del
+# commit viejo no termina en paralelo con el del nuevo y lo pisa. Un run que todavia espera
+# se cancela cuando llega uno mas nuevo, que ya trae sus cambios
+concurrency:
+  group: cd-${{ github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   publish:
     # a mano solo tiene sentido en las ramas que publican
@@ -41,3 +48,23 @@ jobs:
           tags: |
             ${{ env.IMAGE }}:${{ github.ref_name }}
             ${{ env.IMAGE }}:${{ github.sha }}
+
+  deploy:
+    needs: publish
+    # el stack hoy solo existe en la VM de dev
+    if: github.ref_name == 'dev'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Preparar la clave de deploy
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.VM_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+      # con el sha y no con el tag de la rama: despliega exactamente este commit. Y toca un
+      # solo servicio del stack, en vez de volver a mandar el archivo entero
+      - name: Actualizar este servicio en el Swarm
+        run: |
+          ssh -o StrictHostKeyChecking=no -i ~/.ssh/deploy_key \
+            ${{ secrets.VM_USER }}@${{ secrets.VM_DEV_HOST }} \
+            "docker service update --image ${{ env.IMAGE }}:${{ github.sha }} snippet-searcher_snippet-service"
