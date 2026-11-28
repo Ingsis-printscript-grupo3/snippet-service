@@ -21,7 +21,8 @@ class CorsConfig(
             .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
             // X-User-Id no es un header "simple": el navegador lo pregunta antes con un OPTIONS
             .allowedHeaders("*")
-            // sin esto el navegador no deja leer el header del job que devuelve PUT /rules/{type}
-            .exposedHeaders("Location", "X-Job-Id")
+            // sin esto el navegador no deja leer el header del job que devuelve PUT /rules/{type},
+            // ni el nombre del archivo que devuelve la descarga (US13)
+            .exposedHeaders("Location", "X-Job-Id", "Content-Disposition")
     }
 }
