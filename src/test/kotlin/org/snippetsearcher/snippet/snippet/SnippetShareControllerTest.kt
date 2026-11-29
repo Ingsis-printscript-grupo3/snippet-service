@@ -3,10 +3,10 @@ package org.snippetsearcher.snippet.snippet
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.snippetsearcher.snippet.common.USER_HEADER
 import org.snippetsearcher.snippet.permission.Access
 import org.snippetsearcher.snippet.support.FakeCollaborators
 import org.snippetsearcher.snippet.support.TestEnvironment
+import org.snippetsearcher.snippet.support.asUser
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -50,11 +50,11 @@ class SnippetShareControllerTest(
 
         mockMvc
             .get("/snippets") {
-                header(USER_HEADER, FRIEND)
+                asUser(FRIEND)
                 param("relation", "SHARED")
             }.andExpect { jsonPath("$[0].ownerId") { value(OWNER) } }
-        mockMvc.get("/snippets/$snippet") { header(USER_HEADER, FRIEND) }.andExpect { status { isOk() } }
-        mockMvc.get("/snippets/$snippet/download") { header(USER_HEADER, FRIEND) }.andExpect { status { isOk() } }
+        mockMvc.get("/snippets/$snippet") { asUser(FRIEND) }.andExpect { status { isOk() } }
+        mockMvc.get("/snippets/$snippet/download") { asUser(FRIEND) }.andExpect { status { isOk() } }
     }
 
     @Test
@@ -64,11 +64,11 @@ class SnippetShareControllerTest(
 
         mockMvc
             .patch("/snippets/$snippet") {
-                header(USER_HEADER, FRIEND)
+                asUser(FRIEND)
                 contentType = MediaType.APPLICATION_JSON
                 content = """{"name":"otro"}"""
             }.andExpect { status { isForbidden() } }
-        mockMvc.delete("/snippets/$snippet") { header(USER_HEADER, FRIEND) }.andExpect { status { isForbidden() } }
+        mockMvc.delete("/snippets/$snippet") { asUser(FRIEND) }.andExpect { status { isForbidden() } }
         share(snippet, STRANGER, by = FRIEND).andExpect { status { isForbidden() } }
         assertEquals(Access.NONE, environment.permissions.accessOf(snippet, STRANGER))
     }
@@ -110,7 +110,7 @@ class SnippetShareControllerTest(
         with: String,
         by: String = OWNER,
     ) = mockMvc.post("/snippets/$id/share") {
-        header(USER_HEADER, by)
+        asUser(by)
         contentType = MediaType.APPLICATION_JSON
         content = """{"userId":"$with"}"""
     }

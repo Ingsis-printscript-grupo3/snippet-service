@@ -6,6 +6,7 @@ import org.snippetsearcher.snippet.job.BulkJobRepository
 import org.snippetsearcher.snippet.streams.StreamNames
 import org.snippetsearcher.snippet.support.FakeCollaborators
 import org.snippetsearcher.snippet.support.FakeStreamProducer
+import org.snippetsearcher.snippet.support.asUser
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -38,7 +39,7 @@ class RuleControllerTest(
     fun `get formatting rules returns defaults in the ui shape`() {
         mockMvc
             .get("/rules/formatting?language=printscript") {
-                header("X-User-Id", "user-1")
+                asUser("user-1")
             }.andExpect {
                 status { isOk() }
                 jsonPath(
@@ -53,13 +54,13 @@ class RuleControllerTest(
     @Test
     fun `format and lint stay as aliases of formatting and linting`() {
         mockMvc
-            .get("/rules/format") { header("X-User-Id", "user-1") }
+            .get("/rules/format") { asUser("user-1") }
             .andExpect { status { isOk() } }
         mockMvc
-            .get("/rules/lint") { header("X-User-Id", "user-1") }
+            .get("/rules/lint") { asUser("user-1") }
             .andExpect { status { isOk() } }
         mockMvc
-            .get("/rules/unknown") { header("X-User-Id", "user-1") }
+            .get("/rules/unknown") { asUser("user-1") }
             .andExpect { status { isBadRequest() } }
     }
 
@@ -67,7 +68,7 @@ class RuleControllerTest(
     fun `put formatting rules returns saved rules, job location, and enqueues bulk job per user`() {
         mockMvc
             .put("/rules/formatting?language=printscript") {
-                header("X-User-Id", "user-1")
+                asUser("user-1")
                 contentType = MediaType.APPLICATION_JSON
                 content =
                     """
@@ -87,7 +88,7 @@ class RuleControllerTest(
 
         mockMvc
             .get("/rules/formatting?language=printscript") {
-                header("X-User-Id", "user-2")
+                asUser("user-2")
             }.andExpect {
                 status { isOk() }
                 jsonPath("$[?(@.name == 'enforce-spacing-around-equals')].isActive") { value(false) }
@@ -98,21 +99,21 @@ class RuleControllerTest(
     fun `put rejects unknown rule, out of range value, and incompatible rules`() {
         mockMvc
             .put("/rules/formatting") {
-                header("X-User-Id", "user-1")
+                asUser("user-1")
                 contentType = MediaType.APPLICATION_JSON
                 content = """[{"name":"unknown-rule","isActive":true}]"""
             }.andExpect { status { isBadRequest() } }
 
         mockMvc
             .put("/rules/formatting") {
-                header("X-User-Id", "user-1")
+                asUser("user-1")
                 contentType = MediaType.APPLICATION_JSON
                 content = """[{"name":"line-breaks-after-println","isActive":true,"value":5}]"""
             }.andExpect { status { isBadRequest() } }
 
         mockMvc
             .put("/rules/formatting") {
-                header("X-User-Id", "user-1")
+                asUser("user-1")
                 contentType = MediaType.APPLICATION_JSON
                 content =
                     """
@@ -126,14 +127,14 @@ class RuleControllerTest(
     fun `put linting rules validates enum values`() {
         mockMvc
             .put("/rules/linting") {
-                header("X-User-Id", "user-1")
+                asUser("user-1")
                 contentType = MediaType.APPLICATION_JSON
                 content = """[{"name":"identifier_format","isActive":true,"value":"kebab case"}]"""
             }.andExpect { status { isBadRequest() } }
 
         mockMvc
             .put("/rules/linting") {
-                header("X-User-Id", "user-1")
+                asUser("user-1")
                 contentType = MediaType.APPLICATION_JSON
                 content = """[{"name":"identifier_format","isActive":true,"value":"snake case"}]"""
             }.andExpect {

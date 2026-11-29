@@ -18,7 +18,7 @@ import org.springframework.test.web.servlet.get
 class FileTypeControllerTest(
     @Autowired private val mockMvc: MockMvc,
 ) {
-    // no manda X-User-Id: la lista de lenguajes no depende de quien pregunta
+    // no manda token: la lista de lenguajes no depende de quien pregunta
     @Test
     fun `lists every supported language with its extension`() {
         mockMvc.get("/file-types").andExpect {

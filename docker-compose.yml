@@ -24,6 +24,8 @@ services:
       ASSET_SERVICE_URL: http://asset-service:8080
       REDIS_HOST: redis
       REDIS_PORT: "6379"
+      AUTH0_DOMAIN: ${AUTH0_DOMAIN:-auth0-sin-configurar.invalid}
+      AUTH0_AUDIENCE: ${AUTH0_AUDIENCE:-https://snippet-searcher-api}
       # en local no hay license key: sin esto, el agente llena los logs de errores de conexion
       NEW_RELIC_AGENT_ENABLED: "false"
     depends_on:
@@ -79,6 +81,11 @@ services:
       DB_URL: jdbc:postgresql://permission-db:5432/permissions
       DB_USER: permission
       DB_PASSWORD: permission
+      AUTH0_DOMAIN: ${AUTH0_DOMAIN:-auth0-sin-configurar.invalid}
+      AUTH0_AUDIENCE: ${AUTH0_AUDIENCE:-https://snippet-searcher-api}
+      # la aplicacion Machine to Machine, para buscar usuarios (US7). Son secretos: solo en .env
+      AUTH0_M2M_CLIENT_ID: ${AUTH0_M2M_CLIENT_ID:-}
+      AUTH0_M2M_CLIENT_SECRET: ${AUTH0_M2M_CLIENT_SECRET:-}
       NEW_RELIC_AGENT_ENABLED: "false"
     depends_on:
       permission-db:
