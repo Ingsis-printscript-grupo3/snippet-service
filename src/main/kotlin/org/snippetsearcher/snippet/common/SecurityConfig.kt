@@ -21,8 +21,9 @@ class SecurityConfig {
             cors { }
             sessionManagement { sessionCreationPolicy = SessionCreationPolicy.STATELESS }
             authorizeHttpRequests {
-                // el healthcheck del contenedor no tiene usuario
-                authorize("/actuator/health", permitAll)
+                // el healthcheck del contenedor no tiene usuario. /** y no la ruta exacta: el HEALTHCHECK
+                // pega a /actuator/health/liveness, y sin esto daria 401 y el deploy haria rollback
+                authorize("/actuator/health/**", permitAll)
                 // los lenguajes soportados son los mismos para todos
                 authorize(HttpMethod.GET, "/file-types", permitAll)
                 // sin esto, un error inesperado se veria como 401 en vez de 500

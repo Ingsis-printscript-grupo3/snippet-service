@@ -47,6 +47,7 @@ class SecurityConfigTest(
     @Test
     fun `the healthcheck and the languages do not need a user`() {
         mockMvc.get("/actuator/health").andExpect { status { isOk() } }
+        mockMvc.get("/actuator/health/liveness").andExpect { status { isOk() } }
         mockMvc.get("/file-types").andExpect { status { isOk() } }
     }
 }
