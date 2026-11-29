@@ -18,14 +18,14 @@ private const val UI_ORIGIN = "http://localhost:5173"
 class CorsConfigTest(
     @Autowired private val mockMvc: MockMvc,
 ) {
-    // el navegador manda este OPTIONS antes de un PATCH con X-User-Id: si no lo aprueban, no manda el pedido de verdad
+    // el navegador manda este OPTIONS antes de un PATCH con token: si no lo aprueban, no manda el pedido de verdad
     @Test
     fun `the preflight of the UI is allowed`() {
         mockMvc
             .options("/snippets") {
                 header(HttpHeaders.ORIGIN, UI_ORIGIN)
                 header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "PATCH")
-                header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "content-type,x-user-id")
+                header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "content-type,authorization")
             }.andExpect {
                 status { isOk() }
                 header { string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, UI_ORIGIN) }

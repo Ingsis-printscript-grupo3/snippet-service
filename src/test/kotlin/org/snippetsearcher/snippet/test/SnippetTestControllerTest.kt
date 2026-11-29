@@ -4,13 +4,13 @@ import com.jayway.jsonpath.JsonPath
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.snippetsearcher.snippet.common.USER_HEADER
 import org.snippetsearcher.snippet.snippet.CreateSnippetRequest
 import org.snippetsearcher.snippet.snippet.SnippetService
 import org.snippetsearcher.snippet.streams.StreamNames
 import org.snippetsearcher.snippet.streams.TestRequestMessage
 import org.snippetsearcher.snippet.support.FakeCollaborators
 import org.snippetsearcher.snippet.support.TestEnvironment
+import org.snippetsearcher.snippet.support.asUser
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -52,7 +52,7 @@ class SnippetTestControllerTest(
 
         createTest(snippet, SUM)
 
-        mockMvc.get("/snippets/$snippet/tests") { header(USER_HEADER, OWNER) }.andExpect {
+        mockMvc.get("/snippets/$snippet/tests") { asUser(OWNER) }.andExpect {
             status { isOk() }
             jsonPath("$.length()") { value(1) }
             jsonPath("$[0].name") { value("saluda") }
@@ -68,22 +68,22 @@ class SnippetTestControllerTest(
         val test = createTest(snippet, SUM)
         environment.permissions.share(snippet, READER)
 
-        mockMvc.get("/snippets/$snippet/tests") { header(USER_HEADER, READER) }.andExpect { status { isOk() } }
+        mockMvc.get("/snippets/$snippet/tests") { asUser(READER) }.andExpect { status { isOk() } }
         run(snippet, """{"input":["a"],"output":["a"]}""", READER).andExpect { status { isOk() } }
         mockMvc
             .post("/snippets/$snippet/tests") {
-                header(USER_HEADER, READER)
+                asUser(READER)
                 contentType = MediaType.APPLICATION_JSON
                 content = SUM
             }.andExpect { status { isForbidden() } }
         mockMvc
             .put("/snippets/$snippet/tests/$test") {
-                header(USER_HEADER, READER)
+                asUser(READER)
                 contentType = MediaType.APPLICATION_JSON
                 content = SUM
             }.andExpect { status { isForbidden() } }
         mockMvc
-            .delete("/snippets/$snippet/tests/$test") { header(USER_HEADER, READER) }
+            .delete("/snippets/$snippet/tests/$test") { asUser(READER) }
             .andExpect { status { isForbidden() } }
         assertEquals(1, tests.count())
     }
@@ -93,7 +93,7 @@ class SnippetTestControllerTest(
         val snippet = snippet()
         createTest(snippet, SUM)
 
-        mockMvc.get("/snippets/$snippet/tests") { header(USER_HEADER, STRANGER) }.andExpect { status { isNotFound() } }
+        mockMvc.get("/snippets/$snippet/tests") { asUser(STRANGER) }.andExpect { status { isNotFound() } }
         run(snippet, """{"input":[],"output":[]}""", STRANGER).andExpect { status { isNotFound() } }
     }
 
@@ -136,7 +136,7 @@ class SnippetTestControllerTest(
 
         mockMvc
             .put("/snippets/$snippet/tests/$test") {
-                header(USER_HEADER, OWNER)
+                asUser(OWNER)
                 contentType = MediaType.APPLICATION_JSON
                 content = """{"name":"otro","input":["c"],"output":["d"]}"""
             }.andExpect {
@@ -153,7 +153,7 @@ class SnippetTestControllerTest(
         val other = createTest(snippet(), SUM)
 
         mockMvc
-            .delete("/snippets/$mine/tests/$other") { header(USER_HEADER, OWNER) }
+            .delete("/snippets/$mine/tests/$other") { asUser(OWNER) }
             .andExpect { status { isNotFound() } }
         assertEquals(1, tests.count())
     }
@@ -165,7 +165,7 @@ class SnippetTestControllerTest(
         createTest(snippet, SUM)
 
         mockMvc
-            .delete("/snippets/$snippet/tests/$first") { header(USER_HEADER, OWNER) }
+            .delete("/snippets/$snippet/tests/$first") { asUser(OWNER) }
             .andExpect { status { isNoContent() } }
         assertEquals(1, tests.count())
 
@@ -177,7 +177,7 @@ class SnippetTestControllerTest(
     fun `a test without name is rejected`() {
         mockMvc
             .post("/snippets/${snippet()}/tests") {
-                header(USER_HEADER, OWNER)
+                asUser(OWNER)
                 contentType = MediaType.APPLICATION_JSON
                 content = """{"input":["a"]}"""
             }.andExpect {
@@ -194,7 +194,7 @@ class SnippetTestControllerTest(
 
         mockMvc
             .patch("/snippets/$snippet") {
-                header(USER_HEADER, OWNER)
+                asUser(OWNER)
                 contentType = MediaType.APPLICATION_JSON
                 content = """{"content":"println(2);"}"""
             }.andExpect { status { isOk() } }
@@ -218,7 +218,7 @@ class SnippetTestControllerTest(
         val response =
             mockMvc
                 .post("/snippets/$snippetId/tests") {
-                    header(USER_HEADER, OWNER)
+                    asUser(OWNER)
                     contentType = MediaType.APPLICATION_JSON
                     content = body
                 }.andExpect { status { isCreated() } }
@@ -231,7 +231,7 @@ class SnippetTestControllerTest(
         body: String,
         user: String = OWNER,
     ) = mockMvc.post("/snippets/$snippetId/tests/run") {
-        header(USER_HEADER, user)
+        asUser(user)
         contentType = MediaType.APPLICATION_JSON
         content = body
     }

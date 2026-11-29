@@ -3,11 +3,11 @@ package org.snippetsearcher.snippet.snippet
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.snippetsearcher.snippet.common.USER_HEADER
 import org.snippetsearcher.snippet.rule.RuleService
 import org.snippetsearcher.snippet.rule.UpdateRuleRequest
 import org.snippetsearcher.snippet.support.FakeCollaborators
 import org.snippetsearcher.snippet.support.TestEnvironment
+import org.snippetsearcher.snippet.support.asUser
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -132,7 +132,7 @@ class SnippetDownloadControllerTest(
         version: String? = null,
         user: String = OWNER,
     ) = mockMvc.get("/snippets/$id/download") {
-        header(USER_HEADER, user)
+        asUser(user)
         version?.let { param("version", it) }
     }
 

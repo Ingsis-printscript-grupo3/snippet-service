@@ -4,10 +4,10 @@ import com.jayway.jsonpath.JsonPath
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.snippetsearcher.snippet.common.USER_HEADER
 import org.snippetsearcher.snippet.snippet.SnippetRepository
 import org.snippetsearcher.snippet.support.FakeCollaborators
 import org.snippetsearcher.snippet.support.TestEnvironment
+import org.snippetsearcher.snippet.support.asUser
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -101,7 +101,7 @@ class SnippetLinterTest(
     ) {
         mockMvc
             .put("/rules/linting") {
-                header(USER_HEADER, userId)
+                asUser(userId)
                 contentType = MediaType.APPLICATION_JSON
                 content = body
             }.andExpect { status { isOk() } }
@@ -113,7 +113,7 @@ class SnippetLinterTest(
     ): String =
         mockMvc
             .post("/snippets") {
-                header(USER_HEADER, userId)
+                asUser(userId)
                 contentType = MediaType.APPLICATION_JSON
                 content = """{"name":"snippet","language":"printscript","version":"1.1","content":"$code"}"""
             }.andExpect { status { isOk() } }
@@ -126,7 +126,7 @@ class SnippetLinterTest(
     ): String =
         mockMvc
             .patch("/snippets/$id") {
-                header(USER_HEADER, ADMIN)
+                asUser(ADMIN)
                 contentType = MediaType.APPLICATION_JSON
                 content = """{"content":"$code"}"""
             }.andExpect { status { isOk() } }

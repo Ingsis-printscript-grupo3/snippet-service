@@ -8,8 +8,8 @@ class InvalidRequestException(
     message: String,
 ) : RuntimeException(message)
 
-// no vino el usuario. Hoy es el header X-User-Id, con Auth0 va a ser el token
-class MissingUserException : RuntimeException("Falta el header X-User-Id")
+// el token no dice quien es el usuario
+class MissingUserException : RuntimeException("El token no identifica a un usuario")
 
 class SnippetNotFoundException(
     id: UUID,

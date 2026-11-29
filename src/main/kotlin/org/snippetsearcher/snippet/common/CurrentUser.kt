@@ -8,15 +8,13 @@ import org.springframework.web.method.support.HandlerMethodArgumentResolver
 import org.springframework.web.method.support.ModelAndViewContainer
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
 
-const val USER_HEADER = "X-User-Id"
-
 // marca el parametro del controller que recibe el id del usuario que hace el pedido
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.RUNTIME)
 annotation class CurrentUser
 
-// el unico lugar que sabe de donde sale el usuario. Hoy lo lee del header X-User-Id; cuando llegue
-// Auth0 se cambia por el sub del JWT y ningun controller se entera
+// el unico lugar que sabe de donde sale el usuario: del token que ya valido SecurityConfig. El nombre
+// del principal es el claim sub, el id del usuario en Auth0
 class CurrentUserResolver : HandlerMethodArgumentResolver {
     override fun supportsParameter(parameter: MethodParameter): Boolean =
         parameter.hasParameterAnnotation(CurrentUser::class.java)
@@ -26,7 +24,7 @@ class CurrentUserResolver : HandlerMethodArgumentResolver {
         mavContainer: ModelAndViewContainer?,
         webRequest: NativeWebRequest,
         binderFactory: WebDataBinderFactory?,
-    ): String = webRequest.getHeader(USER_HEADER)?.takeIf { it.isNotBlank() } ?: throw MissingUserException()
+    ): String = webRequest.userPrincipal?.name?.takeIf { it.isNotBlank() } ?: throw MissingUserException()
 }
 
 @Configuration

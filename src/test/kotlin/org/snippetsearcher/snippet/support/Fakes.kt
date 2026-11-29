@@ -277,7 +277,7 @@ class FakeStreamProducer : StreamProducer {
 
 // TestEnvironment va aca y no en cada test: un @Import distinto por clase levantaria otro contexto de Spring
 @TestConfiguration
-@Import(TestEnvironment::class)
+@Import(TestEnvironment::class, FakeAuth::class)
 class FakeCollaborators {
     @Bean
     @Primary
