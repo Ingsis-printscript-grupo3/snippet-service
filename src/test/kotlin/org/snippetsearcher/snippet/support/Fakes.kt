@@ -41,9 +41,13 @@ class FakeLanguageService : LanguageService {
     var failLint = false
     var failRules = false
 
+    // con que version se pidio el ultimo formateo, para ver que version elige quien llama
+    var lastFormatVersion: String? = null
+
     fun reset() {
         failLint = false
         failRules = false
+        lastFormatVersion = null
     }
 
     override fun lint(
@@ -89,12 +93,14 @@ class FakeLanguageService : LanguageService {
         version: String,
         content: String,
         rules: Map<String, Any?>,
-    ): FormattingResult =
-        if (content.contains("error")) {
+    ): FormattingResult {
+        lastFormatVersion = version
+        return if (content.contains("error")) {
             FormattingResult(null, listOf(SnippetError("Expected ';'.", 2, 11, 2, 11)))
         } else {
             FormattingResult("$content\n// ${rules.keys.sorted().joinToString()}", emptyList())
         }
+    }
 
     override fun rules(type: RuleType): List<RuleDefinition> {
         if (failRules) throw DownstreamException("printscript-service")
