@@ -46,6 +46,6 @@ class RecordingTraceContext(
     }
 
     override fun addAttributes(attributes: Map<String, Any?>) {
-        this.attributes += attributes.filterValues { it != null }
+        this.attributes += attributes
     }
 }
