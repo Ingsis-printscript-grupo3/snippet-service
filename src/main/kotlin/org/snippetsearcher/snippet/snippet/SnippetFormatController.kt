@@ -6,9 +6,9 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 
-// Cuelga de /snippets porque nginx y el proxy de Vite ya mandan esa ruta a snippet-service.
-// Una ruta nueva, como /formattings, obligaria a tocar el template de nginx a mano en cada VM:
-// el template se monta desde el clon de infra de la VM y no viaja con el deploy
+// Formatear es una operacion sobre snippets, por eso cuelga de /snippets. /formattings es el nombre del
+// contrato interno de printscript-service, que no se expone. No es /snippets/{id}/format porque el editor
+// puede tener cambios sin guardar; lo guardado ya se baja formateado con /download?version=FORMATTED
 @RestController
 @RequestMapping("/snippets")
 class SnippetFormatController(

@@ -18,7 +18,9 @@ import org.springframework.http.MediaType
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.post
+import tools.jackson.databind.ObjectMapper
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 private const val USER = "auth0|format-user"
 private const val OTHER_USER = "auth0|format-other"
@@ -32,6 +34,7 @@ class SnippetFormatControllerTest(
     @Autowired private val mockMvc: MockMvc,
     @Autowired private val rules: RuleConfigRepository,
     @Autowired private val environment: TestEnvironment,
+    @Autowired private val json: ObjectMapper,
 ) {
     @BeforeEach
     @AfterEach
@@ -41,18 +44,19 @@ class SnippetFormatControllerTest(
     fun `formats with the rules of whoever asks`() {
         rules.save(RuleConfig(RuleConfigId(USER, PRINTSCRIPT, "FORMAT", "enforce-spacing-around-equals"), true))
 
-        format("let a=1;", USER).andExpect {
+        format(USER, "let a=1;").andExpect {
             status { isOk() }
             jsonPath("$.content") { value("let a=1;\n// enforce-spacing-around-equals") }
         }
-        format("let a=1;", OTHER_USER).andExpect {
+        format(OTHER_USER, "let a=1;").andExpect {
+            status { isOk() }
             jsonPath("$.content") { value("let a=1;\n// ") }
         }
     }
 
     @Test
     fun `code that does not parse answers 422 with line and column`() {
-        format("let a = error", USER).andExpect {
+        format(USER, "let a = error").andExpect {
             status { isUnprocessableContent() }
             jsonPath("$.errors[0].line") { value(2) }
             jsonPath("$.errors[0].column") { value(11) }
@@ -60,52 +64,53 @@ class SnippetFormatControllerTest(
     }
 
     @Test
-    fun `without language and version it formats as printscript with its default version`() {
-        mockMvc
-            .post("/snippets/format") {
-                asUser(USER)
-                contentType = MediaType.APPLICATION_JSON
-                content = """{"content":"let a=1;"}"""
-            }.andExpect {
-                status { isOk() }
-                jsonPath("$.content") { value("let a=1;\n// ") }
-            }
+    fun `without version it uses the default version of the language`() {
+        format(USER, "let a=1;", version = null).andExpect { status { isOk() } }
+
+        assertEquals("1.1", environment.language.lastFormatVersion)
     }
 
     @Test
-    fun `an unknown language is a bad request`() {
-        mockMvc
-            .post("/snippets/format") {
-                asUser(USER)
-                contentType = MediaType.APPLICATION_JSON
-                content = """{"language":"cobol","content":"x"}"""
-            }.andExpect { status { isBadRequest() } }
+    fun `the requested version is the one used`() {
+        format(USER, "let a=1;", version = "1.0").andExpect { status { isOk() } }
+
+        assertEquals("1.0", environment.language.lastFormatVersion)
+    }
+
+    @Test
+    fun `language is required and must be supported`() {
+        post(USER, mapOf("content" to "let a=1;")).andExpect { status { isBadRequest() } }
+        format(USER, "let a=1;", language = "cobol").andExpect { status { isBadRequest() } }
     }
 
     @Test
     fun `without a token it is rejected`() {
-        mockMvc
-            .post("/snippets/format") {
-                contentType = MediaType.APPLICATION_JSON
-                content = """{"content":"let a=1;"}"""
-            }.andExpect { status { isUnauthorized() } }
+        post(null, mapOf("language" to PRINTSCRIPT, "content" to "let a=1;"))
+            .andExpect { status { isUnauthorized() } }
     }
 
     @Test
-    fun `formatting saves nothing`() {
-        format("let a=1;", USER)
+    fun `formatting saves, stores and enqueues nothing`() {
+        format(USER, "let a=1;").andExpect { status { isOk() } }
 
         assertEquals(0, environment.committedRows("snippet"))
+        assertTrue(environment.contents.contents.isEmpty())
+        assertTrue(environment.producer.published.isEmpty())
     }
 
     private fun format(
-        code: String,
         user: String,
-    ) = mockMvc.post("/snippets/format") {
-        asUser(user)
-        contentType = MediaType.APPLICATION_JSON
-        content = """{"language":"printscript","version":"1.1","content":${quote(code)}}"""
-    }
+        code: String,
+        language: String = PRINTSCRIPT,
+        version: String? = "1.1",
+    ) = post(user, mapOf("language" to language, "version" to version, "content" to code).filterValues { it != null })
 
-    private fun quote(text: String): String = "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+    private fun post(
+        user: String?,
+        body: Map<String, String?>,
+    ) = mockMvc.post("/snippets/format") {
+        user?.let { asUser(it) }
+        contentType = MediaType.APPLICATION_JSON
+        content = json.writeValueAsString(body)
+    }
 }
