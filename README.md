@@ -23,7 +23,10 @@ Levanta en el puerto `8080`. Necesita la base y los otros servicios arriba (por 
 ./gradlew check
 ```
 
-Corre ktlint y los tests. Es lo mismo que corre el CI en cada PR contra `dev` o `prod`.
+Corre ktlint, detekt, los tests y el coverage. Es lo mismo que corre el CI en cada PR contra `dev` o `prod`.
+
+- **Coverage:** falla si las líneas o los métodos cubiertos bajan del 80 %. El reporte queda en `build/reports/jacoco/test/html/index.html`.
+- **Necesita Docker:** `RedisStreamRunnerTest` levanta un Redis de verdad con Testcontainers, para probar el ack, el reclamo, la DLQ y el `NOGROUP` contra Redis y no contra un fake. Sin Docker corriendo, `check` falla.
 
 ## Publicación de la imagen (CD)
 

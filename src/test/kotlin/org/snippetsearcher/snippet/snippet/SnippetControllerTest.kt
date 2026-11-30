@@ -383,6 +383,52 @@ class SnippetControllerTest(
     }
 
     @Test
+    fun `renaming a snippet keeps its lint status`() {
+        val id = createSnippet("suma", "let mi_var: number = 1;")
+        // si el rename volviera a lintear, con printscript-service caido el snippet quedaria PENDING
+        language.failLint = true
+
+        mockMvc
+            .patch("/snippets/$id") {
+                asUser(OWNER)
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"name":"suma con otro nombre"}"""
+            }.andExpect { status { isOk() } }
+
+        assertEquals(LintStatus.NOT_COMPLIANT, repository.findById(id).get().lintStatus)
+    }
+
+    @Test
+    fun `changing only the version validates the stored code against the new version`() {
+        val id = createSnippet("constante", "const x: number = 1;")
+
+        mockMvc
+            .patch("/snippets/$id") {
+                asUser(OWNER)
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"version":"1.0"}"""
+            }.andExpect { status { isUnprocessableContent() } }
+
+        assertEquals("1.1", repository.findById(id).get().version)
+    }
+
+    @Test
+    fun `the list filters by language without caring about case`() {
+        createSnippet("suma", "println(1);")
+
+        mockMvc
+            .get("/snippets") {
+                asUser(OWNER)
+                param("language", "PrintScript")
+            }.andExpect { jsonPath("$.length()") { value(1) } }
+        mockMvc
+            .get("/snippets") {
+                asUser(OWNER)
+                param("language", "python")
+            }.andExpect { jsonPath("$.length()") { value(0) } }
+    }
+
+    @Test
     fun `the list shows the lint status and filters by it`() {
         createSnippet("cumple", "println(1);")
         val failing = createSnippet("no cumple", "let mi_var: number = 1;")
