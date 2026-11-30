@@ -24,6 +24,17 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # check corre ktlint y los tests
+      # check corre ktlint, detekt, los tests y la verificacion de coverage (JaCoCo, 80%)
       - name: Run checks
         run: ./gradlew check
+
+      # el reporte de coverage y el de tests quedan para bajar desde la pagina del run, aunque check falle:
+      # si el umbral no se cumple, se ve que bajo sin reproducirlo en local
+      - name: Upload test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            build/reports/jacoco/test/html
+            build/reports/tests/test

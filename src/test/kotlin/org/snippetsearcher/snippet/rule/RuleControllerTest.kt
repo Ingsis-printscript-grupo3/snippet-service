@@ -123,6 +123,40 @@ class RuleControllerTest(
             }.andExpect { status { isBadRequest() } }
     }
 
+    // line-breaks-after-println va de 0 a 2: los bordes se aceptan, lo de afuera no
+    @Test
+    fun `an integer rule accepts the values at its limits`() {
+        putFormatting("""[{"name":"line-breaks-after-println","isActive":true,"value":0}]""").andExpect {
+            status { isOk() }
+            jsonPath("$[?(@.name == 'line-breaks-after-println')].value") { value(0) }
+        }
+        putFormatting("""[{"name":"line-breaks-after-println","isActive":true,"value":2}]""").andExpect {
+            status { isOk() }
+            jsonPath("$[?(@.name == 'line-breaks-after-println')].value") { value(2) }
+        }
+    }
+
+    @Test
+    fun `an integer rule rejects a value below its minimum`() {
+        putFormatting("""[{"name":"line-breaks-after-println","isActive":true,"value":-1}]""")
+            .andExpect { status { isBadRequest() } }
+    }
+
+    @Test
+    fun `an integer rule rejects a value that is not a number`() {
+        putFormatting("""[{"name":"line-breaks-after-println","isActive":true,"value":"dos"}]""")
+            .andExpect { status { isBadRequest() } }
+    }
+
+    // indent-inside-if no tiene maximo
+    @Test
+    fun `an integer rule without maximum accepts a value well above its minimum`() {
+        putFormatting("""[{"name":"indent-inside-if","isActive":true,"value":8}]""").andExpect {
+            status { isOk() }
+            jsonPath("$[?(@.name == 'indent-inside-if')].value") { value(8) }
+        }
+    }
+
     @Test
     fun `put linting rules validates enum values`() {
         mockMvc
@@ -142,4 +176,11 @@ class RuleControllerTest(
                 jsonPath("$[?(@.name == 'identifier_format')].value") { value("snake case") }
             }
     }
+
+    private fun putFormatting(body: String) =
+        mockMvc.put("/rules/formatting") {
+            asUser("user-1")
+            contentType = MediaType.APPLICATION_JSON
+            content = body
+        }
 }

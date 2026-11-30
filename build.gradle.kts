@@ -9,6 +9,7 @@ plugins {
     id("io.spring.dependency-management") version "1.1.7"
     id("org.jlleitschuh.gradle.ktlint") version "12.1.1"
     id("io.gitlab.arturbosch.detekt") version "1.23.7"
+    jacoco
 }
 
 group = "org.snippetsearcher"
@@ -44,6 +45,9 @@ dependencies {
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     // los tests usan una base en memoria, asi corren sin levantar Postgres
     testRuntimeOnly("com.h2database:h2")
+    // los tests de RedisStreamRunner corren contra un Redis de verdad en un contenedor: ack, reclamo, DLQ y
+    // NOGROUP son comportamiento de Redis, y un fake solo probaria lo que el fake cree que hace Redis
+    testImplementation("org.testcontainers:testcontainers")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
@@ -60,6 +64,45 @@ allOpen {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+}
+
+// cada corrida de los tests deja el reporte de coverage en build/reports/jacoco/test/html/index.html
+tasks.test {
+    finalizedBy(tasks.jacocoTestReport)
+}
+
+tasks.jacocoTestReport {
+    dependsOn(tasks.test)
+    reports {
+        html.required = true
+    }
+}
+
+// check falla si las lineas, los metodos o las ramas cubiertas bajan del 80%. Lineas y metodos son los que pide
+// la catedra; ramas, porque es el contador que dice si se probaron los dos caminos de cada if. Van como limites
+// separados: un solo numero (el default mide instrucciones) podria tapar a uno por debajo
+tasks.jacocoTestCoverageVerification {
+    dependsOn(tasks.test)
+    violationRules {
+        rule {
+            limit {
+                counter = "LINE"
+                minimum = "0.80".toBigDecimal()
+            }
+            limit {
+                counter = "METHOD"
+                minimum = "0.80".toBigDecimal()
+            }
+            limit {
+                counter = "BRANCH"
+                minimum = "0.80".toBigDecimal()
+            }
+        }
+    }
+}
+
+tasks.check {
+    dependsOn(tasks.jacocoTestCoverageVerification)
 }
 
 // el ktlint que trae el plugin por defecto (1.0.1) no entiende el compilador de Kotlin 2.3
