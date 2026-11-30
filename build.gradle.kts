@@ -40,6 +40,9 @@ dependencies {
     implementation("org.flywaydb:flyway-database-postgresql")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("tools.jackson.module:jackson-module-kotlin")
+    // la API del agente de New Relic, para que la traza cruce Redis (ADR-015). Sin el agente, en local y en los
+    // tests, sus metodos no hacen nada. Misma version que el agente de la imagen (NEW_RELIC_AGENT_VERSION)
+    implementation("com.newrelic.agent.java:newrelic-api:9.5.0")
     runtimeOnly("org.postgresql:postgresql")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")

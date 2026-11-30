@@ -1,5 +1,6 @@
 package org.snippetsearcher.snippet.job
 
+import org.slf4j.LoggerFactory
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Component
 import java.util.UUID
@@ -9,6 +10,8 @@ class JobTrackingStore(
     val jobs: BulkJobRepository,
     val items: BulkJobItemRepository,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     fun findJob(jobId: UUID): BulkJob? = jobs.findByIdOrNull(jobId)
 
     // crea el item si no existe y dice si todavia hay que procesarlo. Da false cuando el reparto se repite
@@ -40,8 +43,14 @@ class JobTrackingStore(
             item.status = targetStatus
             jobs.findByIdOrNull(id)?.let { job ->
                 if (targetStatus == BulkJobItemStatus.DONE) job.done += 1 else job.failed += 1
-                job.closeIfResolved()
+                closeIfResolved(job)
             }
+        }
+    }
+
+    fun closeIfResolved(job: BulkJob) {
+        if (job.closeIfResolved()) {
+            log.info("Job terminado jobId={} ok={} fallidos={} total={}", job.id, job.done, job.failed, job.total)
         }
     }
 }

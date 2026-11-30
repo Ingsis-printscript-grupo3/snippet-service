@@ -37,6 +37,7 @@ class SnippetService(
         snippet.lintStatus = linter.lint(snippet, request.content)
         contents.put(snippet.contentKey, request.content)
         grantOwnerOrDropContent(snippet, userId)
+        log.info("Snippet creado snippetId={} lenguaje={} lint={}", snippet.id, snippet.language, snippet.lintStatus)
         return snippet.toResponse(request.content)
     }
 
@@ -77,6 +78,7 @@ class SnippetService(
             snippet.lintStatus = linter.lint(snippet, content)
             testTrigger.enqueueForSnippet(snippet, userId, content)
         }
+        log.info("Snippet actualizado snippetId={} cambioElCodigo={}", snippet.id, changesCode)
         return snippet.toResponse(content)
     }
 

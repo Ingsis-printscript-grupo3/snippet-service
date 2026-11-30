@@ -1,5 +1,6 @@
 package org.snippetsearcher.snippet.test
 
+import org.slf4j.LoggerFactory
 import org.snippetsearcher.snippet.snippet.Snippet
 import org.snippetsearcher.snippet.streams.StreamNames
 import org.snippetsearcher.snippet.streams.StreamProducer
@@ -15,6 +16,8 @@ class TestTriggerService(
     private val producer: StreamProducer,
     private val objectMapper: ObjectMapper,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     fun enqueueForSnippet(
         snippet: Snippet,
         userId: String,
@@ -37,7 +40,9 @@ class TestTriggerService(
                     inputs = inputs,
                     expectedOutputs = expected,
                 ),
-            )
+            ) {
+                log.info("Test encolado en {} snippetId={} testId={}", StreamNames.TEST_REQUESTS, snippet.id, test.id)
+            }
         }
     }
 }
