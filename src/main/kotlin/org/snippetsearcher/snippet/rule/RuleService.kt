@@ -1,5 +1,6 @@
 package org.snippetsearcher.snippet.rule
 
+import org.slf4j.LoggerFactory
 import org.snippetsearcher.snippet.common.InvalidRequestException
 import org.snippetsearcher.snippet.job.BulkJob
 import org.snippetsearcher.snippet.job.BulkJobRepository
@@ -12,6 +13,7 @@ import org.snippetsearcher.snippet.snippet.SnippetRepository
 import org.snippetsearcher.snippet.streams.BulkJobRequestMessage
 import org.snippetsearcher.snippet.streams.StreamNames
 import org.snippetsearcher.snippet.streams.StreamProducer
+import org.snippetsearcher.snippet.streams.TraceContext
 import org.snippetsearcher.snippet.streams.publishAfterCommit
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -25,7 +27,10 @@ class RuleService(
     private val snippets: SnippetRepository,
     private val jobs: BulkJobRepository,
     private val producer: StreamProducer,
+    private val traceContext: TraceContext,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     @Transactional(readOnly = true)
     fun getRules(
         userId: String,
@@ -51,10 +56,13 @@ class RuleService(
         if (type == RuleType.FORMAT) snippets.clearFormattedKey(userId, language)
 
         val job = createBulkJob(userId, type, language)
+        traceContext.addAttributes(mapOf("jobId" to job.id))
         producer.publishAfterCommit(
             StreamNames.BULK_JOB_REQUESTS,
             BulkJobRequestMessage(job.id, userId, type.name, language),
-        )
+        ) {
+            log.info("Reglas de {} actualizadas, job encolado jobId={} lenguaje={}", type, job.id, language)
+        }
         return RulesUpdateResult(job.id, resolve(userId, language, type).map { it.toResponse() })
     }
 

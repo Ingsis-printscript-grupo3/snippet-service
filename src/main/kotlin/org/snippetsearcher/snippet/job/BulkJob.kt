@@ -27,9 +27,12 @@ class BulkJob(
     var status: BulkJobStatus = BulkJobStatus.RUNNING,
     val createdAt: Instant,
 ) {
-    // un job termina cuando todos sus snippets quedaron resueltos, bien o mal
-    fun closeIfResolved() {
-        if (done + failed >= total) status = BulkJobStatus.DONE
+    // un job termina cuando todos sus snippets quedaron resueltos, bien o mal. Dice si se cerro recien ahora:
+    // en un reparto repetido el job puede llegar ya cerrado
+    fun closeIfResolved(): Boolean {
+        if (status == BulkJobStatus.DONE || done + failed < total) return false
+        status = BulkJobStatus.DONE
+        return true
     }
 }
 

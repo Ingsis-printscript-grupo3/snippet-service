@@ -1,5 +1,6 @@
 package org.snippetsearcher.snippet.job
 
+import org.slf4j.LoggerFactory
 import org.snippetsearcher.snippet.language.LintResult
 import org.snippetsearcher.snippet.rule.SnippetLinter
 import org.snippetsearcher.snippet.snippet.LintStatus
@@ -31,11 +32,14 @@ class BulkJobResultService(
     private val contents: ContentStore,
     private val objectMapper: ObjectMapper,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     @Transactional
     fun applyLintResult(msg: LintResultMessage) {
         val snippet = findFreshSnippet(msg.snippetId, msg.snippetVersion, msg.jobId) ?: return
         if (!store.isPending(msg.jobId, snippet.id)) return
         snippet.lintStatus = linter.record(snippet.id, LintResult(msg.warnings, msg.errors))
+        log.info("Lint aplicado snippetId={} jobId={} lint={}", snippet.id, msg.jobId, snippet.lintStatus)
         store.completeItem(msg.jobId, snippet.id, BulkJobItemStatus.DONE)
     }
 
@@ -48,8 +52,10 @@ class BulkJobResultService(
             val key = "${snippet.id}/formatted"
             contents.put(key, formatted)
             snippet.formattedKey = key
+            log.info("Formato aplicado snippetId={} jobId={}", snippet.id, msg.jobId)
             store.completeItem(msg.jobId, snippet.id, BulkJobItemStatus.DONE)
         } else {
+            log.info("Formato con errores snippetId={} jobId={} errores={}", snippet.id, msg.jobId, msg.errors.size)
             store.completeItem(msg.jobId, snippet.id, BulkJobItemStatus.FAILED)
         }
     }
@@ -62,6 +68,7 @@ class BulkJobResultService(
                 test.status = TestStatus.valueOf(msg.status)
                 test.lastOutputJson = objectMapper.writeValueAsString(msg.outputs)
                 test.lastRunAt = Instant.now()
+                log.info("Test aplicado snippetId={} testId={} estado={}", snippet.id, test.id, test.status)
             }
         }
     }
@@ -70,6 +77,7 @@ class BulkJobResultService(
     fun applyLintDlq(msg: LintRequestMessage) {
         val snippet = findFreshSnippet(msg.snippetId, msg.snippetVersion, msg.jobId) ?: return
         if (!store.isPending(msg.jobId, snippet.id)) return
+        log.warn("Lint sin resultado, viene de la DLQ snippetId={} jobId={}", snippet.id, msg.jobId)
         snippet.lintStatus = LintStatus.FAILED
         store.completeItem(msg.jobId, snippet.id, BulkJobItemStatus.FAILED)
     }
@@ -78,6 +86,7 @@ class BulkJobResultService(
     fun applyFormatDlq(msg: FormatRequestMessage) {
         val snippet = findFreshSnippet(msg.snippetId, msg.snippetVersion, msg.jobId) ?: return
         if (!store.isPending(msg.jobId, snippet.id)) return
+        log.warn("Formato sin resultado, viene de la DLQ snippetId={} jobId={}", snippet.id, msg.jobId)
         store.completeItem(msg.jobId, snippet.id, BulkJobItemStatus.FAILED)
     }
 
@@ -86,6 +95,7 @@ class BulkJobResultService(
         val snippet = snippets.findByIdOrNull(msg.snippetId)
         if (snippet != null && sameVersion(snippet.updatedAt, msg.snippetVersion)) {
             tests.findByIdOrNull(msg.testId)?.let { test ->
+                log.warn("Test sin resultado, viene de la DLQ snippetId={} testId={}", snippet.id, test.id)
                 test.status = TestStatus.ERROR
                 test.lastRunAt = Instant.now()
             }
@@ -99,6 +109,7 @@ class BulkJobResultService(
     ): Snippet? {
         val snippet = snippets.findByIdOrNull(snippetId)
         if (snippet == null || !sameVersion(snippet.updatedAt, snippetVersion)) {
+            log.info("Resultado descartado: el snippet cambio o se borro snippetId={} jobId={}", snippetId, jobId)
             store.completeItem(jobId, snippetId, BulkJobItemStatus.DONE)
             return null
         }

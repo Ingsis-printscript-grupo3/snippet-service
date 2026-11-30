@@ -237,16 +237,107 @@ class RedisStreamRunnerTest {
         assertTrue(handled.await(WAIT_SECONDS, TimeUnit.SECONDS), "the runner did not handle the message on its own")
     }
 
+    // ADR-015: el pedido HTTP que publico el mensaje y el worker que lo procesa quedan en la misma traza
+    @Test
+    fun `a message published inside a trace is handled in a transaction that continues that trace`() {
+        val tracing = RecordingTraceContext(outgoing = TRACE)
+        val handledIn = CopyOnWriteArrayList<RecordingTraceContext.Transaction?>()
+        val handler = RecordingHandler(onHandled = { handledIn += tracing.active })
+        val runner = runner(handler, traceContext = tracing).also { it.start() }
+
+        RedisStreamProducer(redis, jacksonObjectMapper(), tracing).publish(STREAM, "hello")
+        pollUntil(runner) { handler.handled.isNotEmpty() }
+
+        assertEquals(
+            listOf<RecordingTraceContext.Transaction?>(RecordingTraceContext.Transaction(STREAM, TRACE)),
+            handledIn.toList(),
+        )
+    }
+
+    // los campos de la traza van al lado de payload: un consumidor que solo lee payload no nota la diferencia
+    @Test
+    fun `the trace travels next to the payload, which is written as before`() {
+        val producer = RedisStreamProducer(redis, jacksonObjectMapper(), RecordingTraceContext(outgoing = TRACE))
+
+        producer.publish(STREAM, mapOf("snippetId" to "s1"))
+
+        assertEquals(listOf(TRACE + ("payload" to """{"snippetId":"s1"}""")), records(STREAM))
+    }
+
+    @Test
+    fun `without the new relic agent a message is published with only its payload`() {
+        RedisStreamProducer(redis, jacksonObjectMapper(), NewRelicTraceContext()).publish(STREAM, "hello")
+
+        assertEquals(listOf(mapOf("payload" to "hello")), records(STREAM))
+    }
+
+    @Test
+    fun `a message taken over from a crashed worker continues the trace it was published with`() {
+        val tracing = RecordingTraceContext()
+        val handledIn = CopyOnWriteArrayList<RecordingTraceContext.Transaction?>()
+        val handler = RecordingHandler(onHandled = { handledIn += tracing.active })
+        val runner = runner(handler, traceContext = tracing).also { it.start() }
+        val id = publish("job", trace = TRACE)
+        deliverToCrashedWorker(id, times = 1)
+
+        pollUntil(runner) { handler.handled.isNotEmpty() }
+
+        assertEquals(
+            listOf<RecordingTraceContext.Transaction?>(RecordingTraceContext.Transaction(STREAM, TRACE)),
+            handledIn.toList(),
+        )
+    }
+
+    // asi el fallo cuenta en el error rate del servicio en APM, y no queda solo como una linea de log
+    @Test
+    fun `a failing message is reported as an error of its own transaction`() {
+        val tracing = RecordingTraceContext()
+        val handler = RecordingHandler(failuresBeforeSuccess = mapOf("flaky" to 1))
+        val runner = runner(handler, traceContext = tracing).also { it.start() }
+
+        publish("flaky", trace = TRACE)
+        pollUntil(runner) { handler.handled.isNotEmpty() }
+
+        val (transaction, error) = tracing.errors.single()
+        assertEquals(RecordingTraceContext.Transaction(STREAM, TRACE), transaction)
+        assertEquals("fails on purpose", error.message)
+    }
+
+    // quien lea la DLQ sigue en la traza del pedido original, no en una nueva
+    @Test
+    fun `a message moved to the dlq keeps the trace it was published with`() {
+        val handler = RecordingHandler(failuresBeforeSuccess = mapOf("broken" to Int.MAX_VALUE))
+        val runner = runner(handler, traceContext = RecordingTraceContext()).also { it.start() }
+
+        publish("broken", trace = TRACE)
+        pollUntil(runner) { dlqPayloads().isNotEmpty() }
+
+        assertEquals(listOf(TRACE + ("payload" to "broken")), records(DLQ))
+    }
+
+    // una transaccion por mensaje y no por poll: el poll corre cuatro veces por segundo aunque no haya nada
+    @Test
+    fun `polling an empty stream opens no transaction`() {
+        val tracing = RecordingTraceContext()
+        val runner = runner(RecordingHandler(), traceContext = tracing).also { it.start() }
+
+        repeat(MAX_POLLS) { runner.pollAll() }
+
+        assertTrue(tracing.transactions.isEmpty())
+    }
+
     private fun runner(
         vararg handlers: StreamHandler,
         pollDelayMs: Long = ONE_HOUR_MS,
         // 0: un mensaje sin ack se puede reclamar en el mismo poll, sin esperar los 30 s de produccion
         minIdleMs: Long = 0,
         maxDeliveries: Int = MAX_DELIVERIES,
+        // por defecto el de produccion, sin agente: es el caso de local y de los tests, donde no hace nada
+        traceContext: TraceContext = NewRelicTraceContext(),
     ): RedisStreamRunner =
         RedisStreamRunner(
             redis = redis,
-            producer = RedisStreamProducer(redis, jacksonObjectMapper()),
+            traceContext = traceContext,
             handlers = handlers.toList(),
             minIdleMs = minIdleMs,
             maxDeliveries = maxDeliveries.toLong(),
@@ -283,8 +374,12 @@ class RedisStreamRunnerTest {
         repeat(times - 1) { ops.claim(STREAM, GROUP, CRASHED_WORKER, Duration.ZERO, id) }
     }
 
-    private fun publish(payload: String): RecordId {
-        val id = redis.opsForStream<String, String>().add(STREAM, mapOf("payload" to payload))
+    // trace: los campos que el productor agrega cuando publica dentro de una traza
+    private fun publish(
+        payload: String,
+        trace: Map<String, String> = emptyMap(),
+    ): RecordId {
+        val id = redis.opsForStream<String, String>().add(STREAM, trace + ("payload" to payload))
         return checkNotNull(id) { "redis did not return an id for the message" }
     }
 
@@ -292,6 +387,9 @@ class RedisStreamRunnerTest {
 
     private fun dlqPayloads(): List<String?> =
         redis.opsForStream<String, String>().range(DLQ, Range.unbounded<String>())!!.map { it.value["payload"] }
+
+    private fun records(stream: String): List<Map<String, String>> =
+        redis.opsForStream<String, String>().range(stream, Range.unbounded<String>())!!.map { it.value }
 
     // falla las primeras N veces que recibe cada payload; despues lo procesa
     private class RecordingHandler(
@@ -332,6 +430,13 @@ class RedisStreamRunnerTest {
         private const val FAST_POLL_MS = 50L
         private const val WAIT_SECONDS = 10L
         private const val REDIS_PORT = 6379
+
+        // como los que escribe el agente: traceparent es W3C Trace Context, newrelic es el formato propio
+        private val TRACE =
+            mapOf(
+                "traceparent" to "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+                "newrelic" to "eyJ2IjpbMCwxXX0=",
+            )
 
         // la misma imagen que corre en el stack
         private val container = RedisContainer().withExposedPorts(REDIS_PORT)
