@@ -1,5 +1,6 @@
 package org.snippetsearcher.snippet.job
 
+import org.slf4j.LoggerFactory
 import org.snippetsearcher.snippet.language.RuleType
 import org.snippetsearcher.snippet.permission.PermissionClient
 import org.snippetsearcher.snippet.permission.Relation
@@ -27,6 +28,8 @@ class BulkJobFanOutService(
     private val ruleService: RuleService,
     private val producer: StreamProducer,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     // Los pedidos salen a Redis recien despues del commit. Un worker puede contestar en milisegundos, y si
     // el resultado llega antes de que el item exista en la base se descarta y el job no termina nunca.
     // Si la publicacion falla, la excepcion sube, el mensaje no se confirma y el reparto se repite:
@@ -42,6 +45,7 @@ class BulkJobFanOutService(
                 snippets.findAllById(ownedIds).filter { it.language == msg.language }
             }
         job.total = targets.size
+        log.info("Reparto del job jobId={} tipo={} snippets={}", job.id, msg.type, targets.size)
         if (targets.isNotEmpty()) {
             val type = RuleType.valueOf(msg.type)
             val rulesMap = ruleService.buildRulesMap(msg.userId, msg.language, type)
@@ -49,7 +53,7 @@ class BulkJobFanOutService(
         }
         // sin snippets, o en un reparto repetido donde ya estaban todos resueltos, no va a llegar ningun
         // resultado que cierre el job: se cierra aca
-        job.closeIfResolved()
+        store.closeIfResolved(job)
     }
 
     private fun dispatchSnippet(
@@ -86,8 +90,16 @@ class BulkJobFanOutService(
                 content = content,
                 rules = rulesMap,
             )
-        producer.publishAfterCommit(StreamNames.LINT_REQUESTS, msg)
+        producer.publishAfterCommit(StreamNames.LINT_REQUESTS, msg) {
+            logEnqueued(StreamNames.LINT_REQUESTS, msg.snippetId, jobId)
+        }
     }
+
+    private fun logEnqueued(
+        stream: String,
+        snippetId: UUID,
+        jobId: UUID,
+    ) = log.info("Encolado en {} snippetId={} jobId={}", stream, snippetId, jobId)
 
     private fun publishFormat(
         jobId: UUID,
@@ -107,6 +119,8 @@ class BulkJobFanOutService(
                 content = content,
                 rules = rulesMap,
             )
-        producer.publishAfterCommit(StreamNames.FORMAT_REQUESTS, msg)
+        producer.publishAfterCommit(StreamNames.FORMAT_REQUESTS, msg) {
+            logEnqueued(StreamNames.FORMAT_REQUESTS, msg.snippetId, jobId)
+        }
     }
 }

@@ -32,7 +32,7 @@ interface StreamHandler {
 @ConditionalOnProperty(name = ["app.redis.enabled"], havingValue = "true", matchIfMissing = true)
 class RedisStreamRunner(
     private val redis: StringRedisTemplate,
-    private val producer: StreamProducer,
+    private val traceContext: TraceContext,
     private val handlers: List<StreamHandler>,
     @Value("\${app.redis.min-idle-ms:30000}") private val minIdleMs: Long,
     @Value("\${app.redis.max-deliveries:3}") private val maxDeliveries: Long,
@@ -86,20 +86,24 @@ class RedisStreamRunner(
         reclaimPending(handler)
     }
 
+    // cada mensaje, nuevo o reclamado, se procesa en su propia transaccion de New Relic, que continua la traza de
+    // quien lo publico: los logs de adentro (los del handler tambien) llevan el trace.id del pedido original
     @Suppress("TooGenericExceptionCaught")
     private fun processRecord(
         handler: StreamHandler,
         record: MapRecord<String, String, String>,
-    ) {
+    ) = traceContext.inMessageTransaction(handler.stream, record.value - "payload") {
         val payload = record.value["payload"]
         if (payload == null) {
+            log.warn("Mensaje {} de {} sin payload: se confirma y se descarta", record.id, handler.stream)
             redis.opsForStream<String, String>().acknowledge(handler.stream, handler.group, record.id)
-            return
+            return@inMessageTransaction
         }
         try {
             handler.handle(payload)
             redis.opsForStream<String, String>().acknowledge(handler.stream, handler.group, record.id)
         } catch (ex: RuntimeException) {
+            traceContext.noticeError(ex)
             log.warn("Fallo procesando {} id={}: {}", handler.stream, record.id, ex.message)
         }
     }
@@ -138,9 +142,14 @@ class RedisStreamRunner(
     ) {
         val ops = redis.opsForStream<String, String>()
         val records = ops.range(handler.stream, Range.closed(msg.idAsString, msg.idAsString)) ?: emptyList()
-        val payload = records.firstOrNull()?.value?.get("payload")
-        if (payload != null) {
-            producer.publish(handler.dlqStream!!, payload)
+        val original = records.firstOrNull()
+        if (original != null) {
+            // se copian todos los campos, no solo payload: con los de la traza, el que lea la DLQ sigue en la
+            // traza del pedido original. No pasa por el productor, que escribiria la traza de este hilo
+            ops.add(handler.dlqStream!!, original.value)
+        } else {
+            // el recorte de los streams (ADR-011) lo borro mientras estaba pendiente: no queda nada que copiar
+            log.warn("Mensaje {} ya no esta en {}: no hay nada que copiar a la DLQ", msg.idAsString, handler.stream)
         }
         ops.acknowledge(handler.stream, handler.group, msg.id)
         log.error("Mensaje {} movido a DLQ {} tras {} intentos", msg.idAsString, handler.dlqStream, maxDeliveries)

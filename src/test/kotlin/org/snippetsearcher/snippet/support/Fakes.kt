@@ -30,6 +30,9 @@ const val OTHER_LANGUAGE = "otrolenguaje"
 
 private val CAMEL_CASE_NAME = Regex("[a-z][A-Z]")
 
+// la palabra const sola: un identificador como "constante" no cuenta
+private val CONST_KEYWORD = Regex("\\bconst\\b")
+
 // reemplazan a los tres servicios de afuera en los tests: los de controller corren sin red
 
 // un snippet es invalido si contiene la palabra "error", y el error siempre esta en la linea 2, columna 11.
@@ -41,9 +44,13 @@ class FakeLanguageService : LanguageService {
     var failLint = false
     var failRules = false
 
+    // con que version se pidio el ultimo formateo, para ver que version elige quien llama
+    var lastFormatVersion: String? = null
+
     fun reset() {
         failLint = false
         failRules = false
+        lastFormatVersion = null
     }
 
     override fun lint(
@@ -67,6 +74,9 @@ class FakeLanguageService : LanguageService {
     ): ValidationResult =
         if (content.contains("error")) {
             ValidationResult(false, listOf(SnippetError("Expected ';'.", 2, 11, 2, 11)))
+        } else if (version == "1.0" && CONST_KEYWORD.containsMatchIn(content)) {
+            // como en PrintScript: const recien existe en 1.1
+            ValidationResult(false, listOf(SnippetError("Unexpected 'const'.", 1, 1, 1, 6)))
         } else {
             ValidationResult(true, emptyList())
         }
@@ -89,12 +99,14 @@ class FakeLanguageService : LanguageService {
         version: String,
         content: String,
         rules: Map<String, Any?>,
-    ): FormattingResult =
-        if (content.contains("error")) {
+    ): FormattingResult {
+        lastFormatVersion = version
+        return if (content.contains("error")) {
             FormattingResult(null, listOf(SnippetError("Expected ';'.", 2, 11, 2, 11)))
         } else {
             FormattingResult("$content\n// ${rules.keys.sorted().joinToString()}", emptyList())
         }
+    }
 
     override fun rules(type: RuleType): List<RuleDefinition> {
         if (failRules) throw DownstreamException("printscript-service")

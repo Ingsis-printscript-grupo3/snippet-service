@@ -9,19 +9,26 @@ import org.snippetsearcher.snippet.streams.StreamHandler
 import org.snippetsearcher.snippet.streams.StreamNames
 import org.snippetsearcher.snippet.streams.TestRequestMessage
 import org.snippetsearcher.snippet.streams.TestResultMessage
+import org.snippetsearcher.snippet.streams.TraceContext
+import org.snippetsearcher.snippet.streams.addMessageIds
 import org.springframework.stereotype.Component
 import tools.jackson.databind.ObjectMapper
+
+// Cada handler deja los ids del mensaje como atributos de la transaccion en la que lo procesa el runner
 
 @Component
 class BulkJobFanOutHandler(
     private val fanOut: BulkJobFanOutService,
     private val objectMapper: ObjectMapper,
+    private val traceContext: TraceContext,
 ) : StreamHandler {
     override val stream = StreamNames.BULK_JOB_REQUESTS
     override val group = StreamNames.SNIPPET_SERVICE_GROUP
 
     override fun handle(payload: String) {
-        fanOut.fanOut(objectMapper.readValue(payload, BulkJobRequestMessage::class.java))
+        val msg = objectMapper.readValue(payload, BulkJobRequestMessage::class.java)
+        traceContext.addMessageIds(jobId = msg.jobId)
+        fanOut.fanOut(msg)
     }
 }
 
@@ -29,12 +36,15 @@ class BulkJobFanOutHandler(
 class LintResultHandler(
     private val results: BulkJobResultService,
     private val objectMapper: ObjectMapper,
+    private val traceContext: TraceContext,
 ) : StreamHandler {
     override val stream = StreamNames.LINT_RESULTS
     override val group = StreamNames.SNIPPET_SERVICE_GROUP
 
     override fun handle(payload: String) {
-        results.applyLintResult(objectMapper.readValue(payload, LintResultMessage::class.java))
+        val msg = objectMapper.readValue(payload, LintResultMessage::class.java)
+        traceContext.addMessageIds(msg.snippetId, msg.jobId)
+        results.applyLintResult(msg)
     }
 }
 
@@ -42,12 +52,15 @@ class LintResultHandler(
 class FormatResultHandler(
     private val results: BulkJobResultService,
     private val objectMapper: ObjectMapper,
+    private val traceContext: TraceContext,
 ) : StreamHandler {
     override val stream = StreamNames.FORMAT_RESULTS
     override val group = StreamNames.SNIPPET_SERVICE_GROUP
 
     override fun handle(payload: String) {
-        results.applyFormatResult(objectMapper.readValue(payload, FormatResultMessage::class.java))
+        val msg = objectMapper.readValue(payload, FormatResultMessage::class.java)
+        traceContext.addMessageIds(msg.snippetId, msg.jobId)
+        results.applyFormatResult(msg)
     }
 }
 
@@ -55,12 +68,15 @@ class FormatResultHandler(
 class TestResultHandler(
     private val results: BulkJobResultService,
     private val objectMapper: ObjectMapper,
+    private val traceContext: TraceContext,
 ) : StreamHandler {
     override val stream = StreamNames.TEST_RESULTS
     override val group = StreamNames.SNIPPET_SERVICE_GROUP
 
     override fun handle(payload: String) {
-        results.applyTestResult(objectMapper.readValue(payload, TestResultMessage::class.java))
+        val msg = objectMapper.readValue(payload, TestResultMessage::class.java)
+        traceContext.addMessageIds(msg.snippetId, msg.jobId, msg.testId)
+        results.applyTestResult(msg)
     }
 }
 
@@ -68,12 +84,15 @@ class TestResultHandler(
 class LintDlqHandler(
     private val results: BulkJobResultService,
     private val objectMapper: ObjectMapper,
+    private val traceContext: TraceContext,
 ) : StreamHandler {
     override val stream = StreamNames.LINT_REQUESTS_DLQ
     override val group = StreamNames.SNIPPET_SERVICE_GROUP
 
     override fun handle(payload: String) {
-        results.applyLintDlq(objectMapper.readValue(payload, LintRequestMessage::class.java))
+        val msg = objectMapper.readValue(payload, LintRequestMessage::class.java)
+        traceContext.addMessageIds(msg.snippetId, msg.jobId)
+        results.applyLintDlq(msg)
     }
 }
 
@@ -81,12 +100,15 @@ class LintDlqHandler(
 class FormatDlqHandler(
     private val results: BulkJobResultService,
     private val objectMapper: ObjectMapper,
+    private val traceContext: TraceContext,
 ) : StreamHandler {
     override val stream = StreamNames.FORMAT_REQUESTS_DLQ
     override val group = StreamNames.SNIPPET_SERVICE_GROUP
 
     override fun handle(payload: String) {
-        results.applyFormatDlq(objectMapper.readValue(payload, FormatRequestMessage::class.java))
+        val msg = objectMapper.readValue(payload, FormatRequestMessage::class.java)
+        traceContext.addMessageIds(msg.snippetId, msg.jobId)
+        results.applyFormatDlq(msg)
     }
 }
 
@@ -94,11 +116,14 @@ class FormatDlqHandler(
 class TestDlqHandler(
     private val results: BulkJobResultService,
     private val objectMapper: ObjectMapper,
+    private val traceContext: TraceContext,
 ) : StreamHandler {
     override val stream = StreamNames.TEST_REQUESTS_DLQ
     override val group = StreamNames.SNIPPET_SERVICE_GROUP
 
     override fun handle(payload: String) {
-        results.applyTestDlq(objectMapper.readValue(payload, TestRequestMessage::class.java))
+        val msg = objectMapper.readValue(payload, TestRequestMessage::class.java)
+        traceContext.addMessageIds(msg.snippetId, msg.jobId, msg.testId)
+        results.applyTestDlq(msg)
     }
 }
