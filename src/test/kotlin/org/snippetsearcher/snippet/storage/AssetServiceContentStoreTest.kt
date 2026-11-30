@@ -55,6 +55,25 @@ class AssetServiceContentStoreTest {
         server.verify()
     }
 
+    // la copia formateada vive en "{id}/formatted": la barra viaja codificada, como un solo segmento de la ruta,
+    // igual en el PUT que la guarda y en el DELETE que la borra
+    @Test
+    fun `a key with a slash travels as a single path segment`() {
+        server
+            .expect(requestTo("http://asset/v1/asset/snippets/abc%2Fformatted"))
+            .andExpect(method(HttpMethod.PUT))
+            .andRespond(withStatus(HttpStatus.CREATED))
+        server
+            .expect(requestTo("http://asset/v1/asset/snippets/abc%2Fformatted"))
+            .andExpect(method(HttpMethod.DELETE))
+            .andRespond(withStatus(HttpStatus.NO_CONTENT))
+
+        store.put("abc/formatted", "println(1);")
+        store.delete("abc/formatted")
+
+        server.verify()
+    }
+
     @Test
     fun `a missing asset on get is a downstream failure`() {
         server.expect(requestTo("http://asset/v1/asset/snippets/abc")).andRespond(withStatus(HttpStatus.NOT_FOUND))
