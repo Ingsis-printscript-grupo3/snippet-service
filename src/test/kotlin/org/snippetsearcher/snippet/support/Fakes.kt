@@ -33,6 +33,9 @@ private val CAMEL_CASE_NAME = Regex("[a-z][A-Z]")
 // la palabra const sola: un identificador como "constante" no cuenta
 private val CONST_KEYWORD = Regex("\\bconst\\b")
 
+// un readInput con su pregunta, que puede ser vacia
+private val READ_INPUT = Regex("readInput\\(\"([^\"]*)\"\\)")
+
 // reemplazan a los tres servicios de afuera en los tests: los de controller corren sin red
 
 // un snippet es invalido si contiene la palabra "error", y el error siempre esta en la linea 2, columna 11.
@@ -47,10 +50,14 @@ class FakeLanguageService : LanguageService {
     // con que version se pidio el ultimo formateo, para ver que version elige quien llama
     var lastFormatVersion: String? = null
 
+    // con que se pidio la ultima ejecucion: version, codigo e inputs, para ver que corre quien llama
+    var lastExecution: Triple<String, String, List<String>>? = null
+
     fun reset() {
         failLint = false
         failRules = false
         lastFormatVersion = null
+        lastExecution = null
     }
 
     override fun lint(
@@ -81,17 +88,29 @@ class FakeLanguageService : LanguageService {
             ValidationResult(true, emptyList())
         }
 
-    // el "programa" imprime los inputs que recibe. Si el codigo dice "explota", falla despues del primero
+    // el "programa" imprime los inputs que recibe. Si el codigo dice "explota", falla despues del primero.
+    // Cada readInput("...") del codigo pide un input: si faltan, espera con la pregunta del primero sin
+    // responder y, como el printscript-service, deja el input faltante tambien como error
     override fun execute(
         version: String,
         content: String,
         inputs: List<String>,
-    ): ExecutionResult =
-        if (content.contains("explota")) {
-            ExecutionResult(inputs.take(1), listOf(SnippetError("Division by zero.", 1, 1, 1, 2)))
-        } else {
-            ExecutionResult(inputs, emptyList())
+    ): ExecutionResult {
+        lastExecution = Triple(version, content, inputs)
+        val prompts = READ_INPUT.findAll(content).map { it.groupValues[1] }.toList()
+        return when {
+            inputs.size < prompts.size ->
+                ExecutionResult(
+                    inputs,
+                    listOf(SnippetError("Missing input.", 1, 1, 1, 2)),
+                    waitingForInput = true,
+                    inputPrompt = prompts[inputs.size],
+                )
+            content.contains("explota") ->
+                ExecutionResult(inputs.take(1), listOf(SnippetError("Division by zero.", 1, 1, 1, 2)))
+            else -> ExecutionResult(inputs, emptyList())
         }
+    }
 
     // "formatear" agrega una linea con las reglas recibidas, asi el test ve con cuales se formateo.
     // Un codigo con "error" no parsea
