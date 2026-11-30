@@ -49,9 +49,8 @@ class BulkJobResultService(
         if (!store.isPending(msg.jobId, snippet.id)) return
         val formatted = msg.formattedContent
         if (formatted != null && msg.errors.isEmpty()) {
-            val key = "${snippet.id}/formatted"
-            contents.put(key, formatted)
-            snippet.formattedKey = key
+            contents.put(snippet.formattedContentKey, formatted)
+            snippet.formattedKey = snippet.formattedContentKey
             log.info("Formato aplicado snippetId={} jobId={}", snippet.id, msg.jobId)
             store.completeItem(msg.jobId, snippet.id, BulkJobItemStatus.DONE)
         } else {

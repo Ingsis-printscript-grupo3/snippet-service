@@ -30,6 +30,9 @@ class Snippet(
 ) {
     val contentKey: String get() = id.toString()
 
+    // donde el formateo masivo deja la copia formateada. Siempre la misma key: formatear de nuevo la pisa
+    val formattedContentKey: String get() = "$id/formatted"
+
     fun applyMetadata(
         request: UpdateSnippetRequest,
         language: String,

@@ -335,6 +335,34 @@ class SnippetControllerTest(
     }
 
     @Test
+    fun `deleting a snippet also deletes the copy left by the bulk formatting`() {
+        val id = createSnippet("suma", "println(1);")
+        storeFormattedCopy(id)
+
+        mockMvc.delete("/snippets/$id") { asUser(OWNER) }.andExpect { status { isNoContent() } }
+
+        assertTrue(contents.contents.isEmpty())
+    }
+
+    // editar el codigo olvida la copia formateada (formattedKey = null) pero el blob sigue en el bucket
+    @Test
+    fun `deleting a snippet edited after being formatted also deletes the old formatted copy`() {
+        val id = createSnippet("suma", "println(1);")
+        storeFormattedCopy(id)
+        mockMvc
+            .patch("/snippets/$id") {
+                asUser(OWNER)
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"content":"println(2);"}"""
+            }.andExpect { status { isOk() } }
+        assertNull(repository.findById(id).get().formattedKey)
+
+        mockMvc.delete("/snippets/$id") { asUser(OWNER) }.andExpect { status { isNoContent() } }
+
+        assertTrue(contents.contents.isEmpty())
+    }
+
+    @Test
     fun `a new snippet says whether it complies with the lint rules`() {
         mockMvc
             .post("/snippets") {
@@ -495,4 +523,12 @@ class SnippetControllerTest(
         owner: String = OWNER,
         language: String = "printscript",
     ): UUID = service.create(owner, CreateSnippetRequest(name, "", language, "1.1", content)).id
+
+    // lo mismo que deja un formateo masivo terminado
+    private fun storeFormattedCopy(id: UUID) {
+        val snippet = repository.findById(id).get()
+        contents.put(snippet.formattedContentKey, "println(1);\n")
+        snippet.formattedKey = snippet.formattedContentKey
+        repository.save(snippet)
+    }
 }

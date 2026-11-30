@@ -116,6 +116,9 @@ class SnippetService(
         // (su acceso sale de la fila) y puede reintentar el delete
         access.revokeAll(snippet.id)
         contents.delete(snippet.contentKey)
+        // siempre, aunque formattedKey sea null: editar el codigo o cambiar las reglas de formato lo ponen
+        // en null pero no borran la copia vieja del bucket. Si nunca se formateo, el delete no encuentra nada
+        contents.delete(snippet.formattedContentKey)
         repository.delete(snippet)
     }
 
