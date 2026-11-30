@@ -52,6 +52,21 @@ class SnippetExecutionControllerTest(
         }
     }
 
+    // la segunda vuelta de la UI: ya respondio el primer input y el snippet pide el siguiente
+    @Test
+    fun `with one input given it waits for the next prompt and keeps what it printed`() {
+        val snippet = snippet("""let a: string = readInput("A?"); println(a); let b: string = readInput("B?");""")
+
+        execute(snippet, """{"inputs":["x"]}""").andExpect {
+            status { isOk() }
+            jsonPath("$.waitingForInput") { value(true) }
+            jsonPath("$.inputPrompt") { value("B?") }
+            jsonPath("$.outputs.length()") { value(1) }
+            jsonPath("$.outputs[0]") { value("x") }
+            jsonPath("$.errors.length()") { value(0) }
+        }
+    }
+
     @Test
     fun `an empty prompt comes back empty and not null`() {
         val snippet = snippet("""let name: string = readInput(""); println(name);""")

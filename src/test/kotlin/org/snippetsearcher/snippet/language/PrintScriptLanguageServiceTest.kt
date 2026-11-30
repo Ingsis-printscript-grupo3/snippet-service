@@ -60,8 +60,8 @@ class PrintScriptLanguageServiceTest {
             .expect(requestTo("http://printscript/executions"))
             .andRespond(
                 withSuccess(
-                    """{"outputs":["hola"],"errors":[{"message":"Missing input","line":1,"column":1,"endLine":1,"endColumn":2}],
-                    |"waitingForInput":true,"inputPrompt":"Name?","campoNuevo":42}
+                    """{"outputs":["hola"],"errors":[{"message":"Missing input for readInput(\"Name?\")","line":0,"column":0,
+                    |"endLine":0,"endColumn":0}],"waitingForInput":true,"inputPrompt":"Name?"}
                     """.trimMargin(),
                     MediaType.APPLICATION_JSON,
                 ),

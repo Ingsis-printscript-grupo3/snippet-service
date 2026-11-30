@@ -133,7 +133,7 @@ class SnippetTestControllerTest(
         run(snippet, """{"input":[],"output":[]}""").andExpect {
             status { isOk() }
             jsonPath("$.status") { value("ERROR") }
-            jsonPath("$.errors[0].message") { value("Missing input.") }
+            jsonPath("$.errors[0].message") { value("Missing input for readInput(\"Name?\")") }
         }
     }
 

@@ -102,7 +102,8 @@ class FakeLanguageService : LanguageService {
             inputs.size < prompts.size ->
                 ExecutionResult(
                     inputs,
-                    listOf(SnippetError("Missing input.", 1, 1, 1, 2)),
+                    // el mismo error que el printscript-service: sin posicion, todo en 0
+                    listOf(SnippetError("Missing input for readInput(\"${prompts[inputs.size]}\")", 0, 0, 0, 0)),
                     waitingForInput = true,
                     inputPrompt = prompts[inputs.size],
                 )

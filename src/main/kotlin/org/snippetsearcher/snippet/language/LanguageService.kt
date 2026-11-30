@@ -52,6 +52,8 @@ data class FormattingResult(
 
 // waitingForInput: el snippet pidio un input y no quedaban. inputPrompt es lo que pregunto (puede ser "").
 // errors igual trae el input faltante: para un test, que falte un input es un error.
+// Cuando waitingForInput es true, errors trae solo ese error y ningun otro: por eso
+// SnippetExecutionService puede descartarlos sin esconder un error de verdad.
 // Con defaults: un printscript-service anterior no manda estos campos
 data class ExecutionResult(
     val outputs: List<String>,
