@@ -57,6 +57,11 @@ jobs:
   deploy:
     needs: publish
     runs-on: ubuntu-latest
+    # el environment se llama igual que la rama. El de prod guarda los secrets de la VM de prod y solo
+    # acepta la rama prod: un workflow de otra rama no los puede leer. Los de dev siguen como estaban
+    environment: ${{ github.ref_name }}
+    # no usa el token de GitHub: solo entra por SSH a la VM
+    permissions: {}
     steps:
       - name: Actualizar este servicio en el Swarm
         env:
@@ -64,7 +69,7 @@ jobs:
           # el tag de la rama y el digest de esta build, juntos. El digest fija la imagen exacta de este
           # commit. Y el string queda igual al que arma el docker stack deploy de infra al resolver
           # :<rama>, asi que ese deploy no ve nada distinto y no reinicia el servicio. Con :<sha> los
-          # strings no coinciden, y cada deploy de infra lo reiniciaria aunque la imagen sea la misma
+          # strings no coinciden, y el siguiente deploy de infra lo reiniciaria aunque la imagen sea la misma
           IMAGE_REF: ${{ env.IMAGE }}:${{ github.ref_name }}@${{ needs.publish.outputs.digest }}
           DEV_HOST: ${{ secrets.VM_DEV_HOST }}
           DEV_USER: ${{ secrets.VM_USER }}
@@ -73,20 +78,38 @@ jobs:
           PROD_USER: ${{ secrets.VM_PROD_USER }}
           PROD_SSH_KEY: ${{ secrets.VM_PROD_SSH_KEY }}
         run: |
+          case "$IMAGE_REF" in
+            *@sha256:*) ;;
+            *) echo "::error::El job publish no devolvio el digest de la imagen"; exit 1 ;;
+          esac
           case "$GITHUB_REF_NAME" in
-            dev)  host=$DEV_HOST;  user=$DEV_USER;  key=$DEV_SSH_KEY;  faltan="VM_DEV_HOST, VM_USER y VM_SSH_KEY" ;;
-            prod) host=$PROD_HOST; user=$PROD_USER; key=$PROD_SSH_KEY; faltan="VM_PROD_HOST, VM_PROD_USER y VM_PROD_SSH_KEY" ;;
+            dev)  host=$DEV_HOST;  user=$DEV_USER;  key=$DEV_SSH_KEY;  set -- VM_DEV_HOST VM_USER VM_SSH_KEY ;;
+            prod) host=$PROD_HOST; user=$PROD_USER; key=$PROD_SSH_KEY; set -- VM_PROD_HOST VM_PROD_USER VM_PROD_SSH_KEY ;;
             *) echo "::error::No hay VM para la rama $GITHUB_REF_NAME"; exit 1 ;;
           esac
-          # sin el secret de su ambiente falla aca, en vez de conectarse a la VM del otro
-          if [ -z "$host" ] || [ -z "$user" ] || [ -z "$key" ]; then
-            echo "::error::Faltan secrets de la VM de $GITHUB_REF_NAME. Hacen falta $faltan"
+          # sin un secret de su ambiente falla aca y dice cual, en vez de conectarse a la VM del otro
+          faltan=""
+          [ -n "$host" ] || faltan="$faltan $1"
+          [ -n "$user" ] || faltan="$faltan $2"
+          [ -n "$key" ] || faltan="$faltan $3"
+          if [ -n "$faltan" ]; then
+            echo "::error::Faltan secrets de la VM de $GITHUB_REF_NAME:$faltan"
             exit 1
           fi
           mkdir -p ~/.ssh
           printf '%s\n' "$key" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           # todavia acepta cualquier host key: verificarla necesita un secret mas por VM, y queda pendiente
-          ssh -o StrictHostKeyChecking=no -i ~/.ssh/deploy_key "$user@$host" \
-            "docker service update --image $IMAGE_REF $SERVICE"
+          vm() { ssh -o StrictHostKeyChecking=no -i ~/.ssh/deploy_key "$user@$host" "$@"; }
+
+          vm "docker service update --image $IMAGE_REF $SERVICE"
+
+          # docker service update sale con 0 aunque Swarm haya vuelto a la imagen anterior (la nueva no
+          # paso el healthcheck y hubo rollback). Por eso se mira que imagen quedo
+          imagen=$(vm "docker service inspect --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}' $SERVICE")
+          if [ "$imagen" != "$IMAGE_REF" ]; then
+            estado=$(vm "docker service inspect --format '{{if .UpdateStatus}}{{.UpdateStatus.State}}{{end}}' $SERVICE")
+            echo "::error::$SERVICE no quedo con la imagen nueva: corre $imagen (estado del update: ${estado:-ninguno})"
+            exit 1
+          fi
           echo "\`$SERVICE\` en la VM de $GITHUB_REF_NAME: \`$IMAGE_REF\` (commit $GITHUB_SHA)" >> "$GITHUB_STEP_SUMMARY"
