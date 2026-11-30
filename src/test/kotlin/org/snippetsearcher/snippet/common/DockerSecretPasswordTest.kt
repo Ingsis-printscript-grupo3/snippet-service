@@ -16,6 +16,8 @@ private class EmptyConfig
 
 class DockerSecretPasswordTest {
     // el dir temporal hace de /run/secrets, y el placeholder que se resuelve es el del application.properties real.
+    // Prueba que el nombre DB_PASSWORD coincide con el placeholder, que se recorta el salto de linea y el default;
+    // la ruta /run/secrets/ del properties no (se probo en un Swarm). Falla si DB_PASSWORD esta exportada: gana.
     // Con y sin salto de linea al final: segun como se cree el secret el archivo puede traerlo
     @ParameterizedTest
     @ValueSource(strings = ["desde-secret", "desde-secret\n"])
