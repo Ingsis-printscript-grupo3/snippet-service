@@ -125,6 +125,18 @@ class SnippetTestControllerTest(
         }
     }
 
+    // el boton Run espera el input que falta, pero un test con menos inputs de los que pide el snippet esta mal
+    @Test
+    fun `a test with fewer inputs than the snippet asks for gives error`() {
+        val snippet = snippet("""let name: string = readInput("Name?"); println(name);""")
+
+        run(snippet, """{"input":[],"output":[]}""").andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("ERROR") }
+            jsonPath("$.errors[0].message") { value("Missing input for readInput(\"Name?\")") }
+        }
+    }
+
     @Test
     fun `updating a test discards the result of the previous values`() {
         val snippet = snippet()

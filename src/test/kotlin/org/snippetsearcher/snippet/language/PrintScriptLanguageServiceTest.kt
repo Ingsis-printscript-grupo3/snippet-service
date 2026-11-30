@@ -48,7 +48,31 @@ class PrintScriptLanguageServiceTest {
 
         assertEquals(listOf("a"), result.outputs)
         assertEquals(listOf(SnippetError("boom", 1, 2, 1, 3)), result.errors)
+        // un printscript-service anterior no manda si espera un input: no espera
+        assertFalse(result.waitingForInput)
+        assertEquals(null, result.inputPrompt)
         server.verify()
+    }
+
+    @Test
+    fun `reads that the snippet is waiting for an input and what it asked`() {
+        server
+            .expect(requestTo("http://printscript/executions"))
+            .andRespond(
+                withSuccess(
+                    """{"outputs":["hola"],"errors":[{"message":"Missing input for readInput(\"Name?\")","line":0,"column":0,
+                    |"endLine":0,"endColumn":0}],"waitingForInput":true,"inputPrompt":"Name?"}
+                    """.trimMargin(),
+                    MediaType.APPLICATION_JSON,
+                ),
+            )
+
+        val result = service.execute("1.1", "println(readInput(\"Name?\"));", emptyList())
+
+        assertTrue(result.waitingForInput)
+        assertEquals("Name?", result.inputPrompt)
+        assertEquals(listOf("hola"), result.outputs)
+        assertEquals(1, result.errors.size)
     }
 
     @Test
