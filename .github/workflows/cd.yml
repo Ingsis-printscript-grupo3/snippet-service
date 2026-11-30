@@ -103,17 +103,21 @@ jobs:
           mkdir -p ~/.ssh
           printf '%s\n' "$key" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          # la host key es la "huella" de la VM. ssh solo se conecta si la VM presenta la que esta en el secret:
-          # si otra maquina se hace pasar por la VM, no recibe la llave ni el deploy. Del secret se toman el
-          # tipo y la llave, y el host se pone aca: asi sirve la salida de ssh-keyscan tal cual, aunque ahi
-          # diga una IP y en VM_*_HOST un nombre. tr saca los \r que quedan si el secret se cargo desde Windows
+          # la host key es la llave publica que la VM presenta como servidor. ssh solo se conecta si es una de
+          # las del secret: si otra maquina se hace pasar por la VM, ssh corta antes de autenticarse, y esa
+          # maquina no recibe el comando de deploy ni puede contestar que salio bien. De cada linea del secret
+          # se toman el tipo y la llave (la llave empieza con AAAA), y el host se pone aca: asi sirve la salida
+          # de ssh-keyscan tal cual, aunque ahi diga una IP y en VM_*_HOST un nombre. Las lineas con @ adelante
+          # (@revoked, @cert-authority) se ignoran. tr saca los \r que quedan si el secret se cargo desde Windows
           printf '%s\n' "$known" | tr -d '\r' \
-            | awk -v host="$host" '{ for (i = 1; i < NF; i++) if ($i ~ /^(ssh-|ecdsa-|sk-)/) { print host, $i, $(i + 1); next } }' \
+            | awk -v host="$host" '/^@/ { next } { for (i = 1; i < NF; i++) if ($i ~ /^(ssh-|ecdsa-)/ && $(i + 1) ~ /^AAAA/) { print host, $i, $(i + 1); next } }' \
             > ~/.ssh/known_hosts
           if [ ! -s ~/.ssh/known_hosts ]; then
             echo "::error::$4 no tiene ninguna host key (se espera una linea como la que da ssh-keyscan)"
             exit 1
           fi
+          # UserKnownHostsFile apunta al archivo de arriba con $HOME, igual que como se escribio: para ~, ssh
+          # usa el home del usuario del sistema, que no siempre coincide con $HOME
           vm() { ssh -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -i ~/.ssh/deploy_key "$user@$host" "$@"; }
 
           vm "docker service update --image $IMAGE_REF $SERVICE"
