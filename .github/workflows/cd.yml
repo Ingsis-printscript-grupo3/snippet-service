@@ -25,6 +25,8 @@ jobs:
     # a mano solo tiene sentido en las ramas que publican
     if: github.ref_name == 'dev' || github.ref_name == 'prod'
     runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -41,6 +43,7 @@ jobs:
 
       # un tag con el nombre de la rama, que se pisa, y otro con el commit, que queda fijo
       - name: Build and push
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -49,22 +52,41 @@ jobs:
             ${{ env.IMAGE }}:${{ github.ref_name }}
             ${{ env.IMAGE }}:${{ github.sha }}
 
+  # deploya este servicio, y solo este, en la VM del ambiente de la rama: un merge a dev va a la VM de
+  # dev y uno a prod, a la de prod. El resto del stack no se toca
   deploy:
     needs: publish
-    # el stack hoy solo existe en la VM de dev
-    if: github.ref_name == 'dev'
     runs-on: ubuntu-latest
     steps:
-      - name: Preparar la clave de deploy
-        run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.VM_SSH_KEY }}" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-
-      # con el sha y no con el tag de la rama: despliega exactamente este commit. Y toca un
-      # solo servicio del stack, en vez de volver a mandar el archivo entero
       - name: Actualizar este servicio en el Swarm
+        env:
+          SERVICE: snippet-searcher_snippet-service
+          # el tag de la rama y el digest de esta build, juntos. El digest fija la imagen exacta de este
+          # commit. Y el string queda igual al que arma el docker stack deploy de infra al resolver
+          # :<rama>, asi que ese deploy no ve nada distinto y no reinicia el servicio. Con :<sha> los
+          # strings no coinciden, y cada deploy de infra lo reiniciaria aunque la imagen sea la misma
+          IMAGE_REF: ${{ env.IMAGE }}:${{ github.ref_name }}@${{ needs.publish.outputs.digest }}
+          DEV_HOST: ${{ secrets.VM_DEV_HOST }}
+          DEV_USER: ${{ secrets.VM_USER }}
+          DEV_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          PROD_HOST: ${{ secrets.VM_PROD_HOST }}
+          PROD_USER: ${{ secrets.VM_PROD_USER }}
+          PROD_SSH_KEY: ${{ secrets.VM_PROD_SSH_KEY }}
         run: |
-          ssh -o StrictHostKeyChecking=no -i ~/.ssh/deploy_key \
-            ${{ secrets.VM_USER }}@${{ secrets.VM_DEV_HOST }} \
-            "docker service update --image ${{ env.IMAGE }}:${{ github.sha }} snippet-searcher_snippet-service"
+          case "$GITHUB_REF_NAME" in
+            dev)  host=$DEV_HOST;  user=$DEV_USER;  key=$DEV_SSH_KEY;  faltan="VM_DEV_HOST, VM_USER y VM_SSH_KEY" ;;
+            prod) host=$PROD_HOST; user=$PROD_USER; key=$PROD_SSH_KEY; faltan="VM_PROD_HOST, VM_PROD_USER y VM_PROD_SSH_KEY" ;;
+            *) echo "::error::No hay VM para la rama $GITHUB_REF_NAME"; exit 1 ;;
+          esac
+          # sin el secret de su ambiente falla aca, en vez de conectarse a la VM del otro
+          if [ -z "$host" ] || [ -z "$user" ] || [ -z "$key" ]; then
+            echo "::error::Faltan secrets de la VM de $GITHUB_REF_NAME. Hacen falta $faltan"
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$key" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # todavia acepta cualquier host key: verificarla necesita un secret mas por VM, y queda pendiente
+          ssh -o StrictHostKeyChecking=no -i ~/.ssh/deploy_key "$user@$host" \
+            "docker service update --image $IMAGE_REF $SERVICE"
+          echo "\`$SERVICE\` en la VM de $GITHUB_REF_NAME: \`$IMAGE_REF\` (commit $GITHUB_SHA)" >> "$GITHUB_STEP_SUMMARY"
