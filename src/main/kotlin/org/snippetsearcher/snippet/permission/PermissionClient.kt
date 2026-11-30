@@ -9,6 +9,12 @@ interface PermissionClient {
         userId: String,
     )
 
+    // lectura para otro usuario (US7). Si ya la tenia no cambia nada; si el usuario no existe falla
+    fun grantRead(
+        snippetId: UUID,
+        userId: String,
+    )
+
     fun check(
         snippetId: UUID,
         userId: String,

@@ -22,4 +22,14 @@ class SnippetServiceApplicationTests(
             jsonPath("$.status") { value("UP") }
         }
     }
+
+    // es la ruta a la que apunta el HEALTHCHECK de la imagen. Cuando entre el SecurityConfig de
+    // Auth0, este test falla si deja pasar /actuator/health como ruta exacta en vez de /**
+    @Test
+    fun `el health de liveness responde sin token`() {
+        mockMvc.get("/actuator/health/liveness").andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("UP") }
+        }
+    }
 }

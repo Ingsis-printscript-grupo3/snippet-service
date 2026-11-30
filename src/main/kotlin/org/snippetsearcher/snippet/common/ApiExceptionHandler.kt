@@ -23,7 +23,7 @@ class ApiExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException::class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     fun unreadableBody(): ErrorResponse =
-        ErrorResponse("El body no es válido: tiene que traer name, language, version y content")
+        ErrorResponse("El body no es válido: tiene que traer name, language y content")
 
     @ExceptionHandler(MissingServletRequestParameterException::class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
@@ -48,9 +48,9 @@ class ApiExceptionHandler {
     @ResponseStatus(HttpStatus.FORBIDDEN)
     fun forbidden(e: ForbiddenException): ErrorResponse = ErrorResponse(e.message!!)
 
-    @ExceptionHandler(SnippetNotFoundException::class)
+    @ExceptionHandler(SnippetNotFoundException::class, SnippetTestNotFoundException::class, JobNotFoundException::class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
-    fun notFound(e: SnippetNotFoundException): ErrorResponse = ErrorResponse(e.message!!)
+    fun notFound(e: RuntimeException): ErrorResponse = ErrorResponse(e.message!!)
 
     // 422 y no 400: el pedido esta bien armado, lo que no cumple las reglas es el codigo del snippet
     @ExceptionHandler(InvalidSnippetException::class)

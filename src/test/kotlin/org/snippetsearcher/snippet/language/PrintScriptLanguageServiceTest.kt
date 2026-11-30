@@ -25,6 +25,48 @@ class PrintScriptLanguageServiceTest {
     private val service = PrintScriptLanguageService(builder.build())
 
     @Test
+    fun `printscript files use the ps extension`() {
+        assertEquals("ps", service.extension)
+    }
+
+    @Test
+    fun `runs the snippet with its inputs in order and reads outputs and errors`() {
+        server
+            .expect(requestTo("http://printscript/executions"))
+            .andExpect(method(HttpMethod.POST))
+            .andExpect(jsonPath("$.language").value("printscript"))
+            .andExpect(jsonPath("$.inputs[0]").value("a"))
+            .andExpect(jsonPath("$.inputs[1]").value("b"))
+            .andRespond(
+                withSuccess(
+                    """{"outputs":["a"],"errors":[{"message":"boom","line":1,"column":2,"endLine":1,"endColumn":3}]}""",
+                    MediaType.APPLICATION_JSON,
+                ),
+            )
+
+        val result = service.execute("1.1", "println(readInput(\"x\"));", listOf("a", "b"))
+
+        assertEquals(listOf("a"), result.outputs)
+        assertEquals(listOf(SnippetError("boom", 1, 2, 1, 3)), result.errors)
+        server.verify()
+    }
+
+    @Test
+    fun `sends the format rules and reads the formatted code`() {
+        server
+            .expect(requestTo("http://printscript/formattings"))
+            .andExpect(method(HttpMethod.POST))
+            .andExpect(jsonPath("$.language").value("printscript"))
+            .andExpect(jsonPath("$.rules.indent-inside-if").value(2))
+            .andRespond(withSuccess("""{"content":"let a = 1;","errors":[]}""", MediaType.APPLICATION_JSON))
+
+        val result = service.format("1.1", "let a=1;", mapOf("indent-inside-if" to 2))
+
+        assertEquals("let a = 1;", result.content)
+        server.verify()
+    }
+
+    @Test
     fun `sends the snippet to validations and reads a valid result`() {
         server
             .expect(requestTo("http://printscript/validations"))
@@ -79,12 +121,12 @@ class PrintScriptLanguageServiceTest {
     }
 
     @Test
-    fun `lint sends the snippet without rules so the default ones run`() {
+    fun `lint sends the snippet with the rules it is given`() {
         server
             .expect(requestTo("http://printscript/lintings"))
             .andExpect(method(HttpMethod.POST))
             .andExpect(jsonPath("$.content").value("let mi_var: number = 1;"))
-            .andExpect(jsonPath("$.rules").doesNotExist())
+            .andExpect(jsonPath("$.rules.identifier_format").value("camel case"))
             .andRespond(
                 withSuccess(
                     """{"warnings":[{"message":"Identifier must be camel case","line":1,"column":5}],"errors":[]}""",
@@ -92,18 +134,21 @@ class PrintScriptLanguageServiceTest {
                 ),
             )
 
-        val result = service.lint("1.1", "let mi_var: number = 1;")
+        val result = service.lint("1.1", "let mi_var: number = 1;", mapOf("identifier_format" to "camel case"))
 
         assertEquals(listOf(LintWarning("Identifier must be camel case", 1, 5)), result.warnings)
         assertFalse(result.compliant)
     }
 
+    // sin el campo el printscript-service correria las reglas predeterminadas en vez de ninguna
     @Test
-    fun `a snippet without warnings nor errors is compliant`() {
+    fun `lint sends an empty rules object when every rule is disabled`() {
         server
             .expect(requestTo("http://printscript/lintings"))
+            .andExpect(jsonPath("$.rules").isMap)
+            .andExpect(jsonPath("$.rules").isEmpty)
             .andRespond(withSuccess("""{"warnings":[],"errors":[]}""", MediaType.APPLICATION_JSON))
 
-        assertTrue(service.lint("1.1", "println(1);").compliant)
+        assertTrue(service.lint("1.1", "println(1);", emptyMap()).compliant)
     }
 }

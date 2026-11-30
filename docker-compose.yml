@@ -22,8 +22,16 @@ services:
       PRINTSCRIPT_SERVICE_URL: http://printscript-service:8080
       PERMISSION_SERVICE_URL: http://permission-service:8081
       ASSET_SERVICE_URL: http://asset-service:8080
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      AUTH0_DOMAIN: ${AUTH0_DOMAIN:-auth0-sin-configurar.invalid}
+      AUTH0_AUDIENCE: ${AUTH0_AUDIENCE:-https://snippet-searcher-api}
+      # en local no hay license key: sin esto, el agente llena los logs de errores de conexion
+      NEW_RELIC_AGENT_ENABLED: "false"
     depends_on:
       snippet-db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
       printscript-service:
         condition: service_started
@@ -57,6 +65,13 @@ services:
         GITHUB_TOKEN: ${GITHUB_TOKEN:?falta GITHUB_TOKEN en .env}
     ports:
       - "8082:8080"
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      NEW_RELIC_AGENT_ENABLED: "false"
+    depends_on:
+      redis:
+        condition: service_healthy
 
   permission-service:
     build: ../permission-service
@@ -66,6 +81,12 @@ services:
       DB_URL: jdbc:postgresql://permission-db:5432/permissions
       DB_USER: permission
       DB_PASSWORD: permission
+      AUTH0_DOMAIN: ${AUTH0_DOMAIN:-auth0-sin-configurar.invalid}
+      AUTH0_AUDIENCE: ${AUTH0_AUDIENCE:-https://snippet-searcher-api}
+      # la aplicacion Machine to Machine, para buscar usuarios (US7). Son secretos: solo en .env
+      AUTH0_M2M_CLIENT_ID: ${AUTH0_M2M_CLIENT_ID:-}
+      AUTH0_M2M_CLIENT_SECRET: ${AUTH0_M2M_CLIENT_SECRET:-}
+      NEW_RELIC_AGENT_ENABLED: "false"
     depends_on:
       permission-db:
         condition: service_healthy
@@ -106,7 +127,23 @@ services:
     volumes:
       - blob-data:/data
 
+  # la cola de trabajos. appendonly + volumen: los pedidos pendientes sobreviven a un reinicio de Redis,
+  # que es lo que permite retomar un job masivo desde donde quedo
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   snippet-data:
   permission-data:
   blob-data:
+  redis-data:

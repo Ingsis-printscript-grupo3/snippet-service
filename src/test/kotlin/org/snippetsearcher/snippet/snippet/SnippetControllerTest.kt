@@ -3,13 +3,13 @@ package org.snippetsearcher.snippet.snippet
 import com.jayway.jsonpath.JsonPath
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.snippetsearcher.snippet.common.USER_HEADER
 import org.snippetsearcher.snippet.permission.Access
 import org.snippetsearcher.snippet.support.FakeCollaborators
 import org.snippetsearcher.snippet.support.FakeContentStore
 import org.snippetsearcher.snippet.support.FakeLanguageService
 import org.snippetsearcher.snippet.support.FakePermissionClient
 import org.snippetsearcher.snippet.support.OTHER_LANGUAGE
+import org.snippetsearcher.snippet.support.asUser
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -62,11 +62,11 @@ class SnippetControllerTest(
         val response =
             mockMvc
                 .post("/snippets") {
-                    header(USER_HEADER, OWNER)
+                    asUser(OWNER)
                     contentType = MediaType.APPLICATION_JSON
                     content = json
                 }.andExpect {
-                    status { isCreated() }
+                    status { isOk() }
                     jsonPath("$.name") { value("suma") }
                     jsonPath("$.ownerId") { value(OWNER) }
                     jsonPath("$.content") { value("let x: number = 5;") }
@@ -86,11 +86,57 @@ class SnippetControllerTest(
                 param("name", "suma")
                 param("language", "printscript")
                 param("version", "1.0")
-                header(USER_HEADER, OWNER)
+                asUser(OWNER)
             }.andExpect {
-                status { isCreated() }
+                status { isOk() }
                 jsonPath("$.content") { value("println(1);") }
                 jsonPath("$.description") { value("") }
+            }
+    }
+
+    // el cuerpo tal cual lo manda el test de home de la catedra: sin version y con un extension de mas
+    @Test
+    fun `the request sent by the course cypress test is accepted with the default version`() {
+        mockMvc
+            .post("/snippets") {
+                asUser(OWNER)
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"name":"Test name","content":"println(1);","language":"printscript","extension":".ps"}"""
+            }.andExpect {
+                status { isOk() }
+                jsonPath("$.id") { exists() }
+                jsonPath("$.name") { value("Test name") }
+                jsonPath("$.content") { value("println(1);") }
+                jsonPath("$.language") { value("printscript") }
+                jsonPath("$.version") { value("1.1") }
+            }
+    }
+
+    @Test
+    fun `a file upload without version gets the default one`() {
+        mockMvc
+            .multipart("/snippets") {
+                file(MockMultipartFile("file", "suma.ps", "text/plain", "println(1);".toByteArray()))
+                param("name", "suma")
+                param("language", "printscript")
+                asUser(OWNER)
+            }.andExpect {
+                status { isOk() }
+                jsonPath("$.version") { value("1.1") }
+            }
+    }
+
+    // omitirla esta bien; mandarla vacia es un error del que llama
+    @Test
+    fun `a blank version is still rejected`() {
+        mockMvc
+            .post("/snippets") {
+                asUser(OWNER)
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"name":"x","language":"printscript","version":" ","content":"println(1);"}"""
+            }.andExpect {
+                status { isBadRequest() }
+                jsonPath("$.error") { value("El campo 'version' no puede estar vacío") }
             }
     }
 
@@ -98,7 +144,7 @@ class SnippetControllerTest(
     fun `an invalid snippet returns 422 with the rule line and column and stores nothing`() {
         mockMvc
             .post("/snippets") {
-                header(USER_HEADER, OWNER)
+                asUser(OWNER)
                 contentType = MediaType.APPLICATION_JSON
                 content = """{"name":"roto","language":"printscript","version":"1.1","content":"error"}"""
             }.andExpect {
@@ -117,7 +163,7 @@ class SnippetControllerTest(
     fun `an unsupported language returns 400`() {
         mockMvc
             .post("/snippets") {
-                header(USER_HEADER, OWNER)
+                asUser(OWNER)
                 contentType = MediaType.APPLICATION_JSON
                 content = """{"name":"x","language":"python","version":"3","content":"print(1)"}"""
             }.andExpect {
@@ -129,7 +175,7 @@ class SnippetControllerTest(
     fun `a blank name returns 400`() {
         mockMvc
             .post("/snippets") {
-                header(USER_HEADER, OWNER)
+                asUser(OWNER)
                 contentType = MediaType.APPLICATION_JSON
                 content = """{"name":" ","language":"printscript","version":"1.1","content":"println(1);"}"""
             }.andExpect {
@@ -149,7 +195,7 @@ class SnippetControllerTest(
 
         mockMvc
             .post("/snippets") {
-                header(USER_HEADER, OWNER)
+                asUser(OWNER)
                 contentType = MediaType.APPLICATION_JSON
                 content = """{"name":"x","language":"printscript","version":"1.1","content":"println(1);"}"""
             }.andExpect {
@@ -168,13 +214,13 @@ class SnippetControllerTest(
 
         for (user in listOf(OWNER, READER)) {
             mockMvc
-                .get("/snippets/$id") { header(USER_HEADER, user) }
+                .get("/snippets/$id") { asUser(user) }
                 .andExpect {
                     status { isOk() }
                     jsonPath("$.content") { value("println(1);") }
                 }
         }
-        mockMvc.get("/snippets/$id") { header(USER_HEADER, STRANGER) }.andExpect { status { isNotFound() } }
+        mockMvc.get("/snippets/$id") { asUser(STRANGER) }.andExpect { status { isNotFound() } }
     }
 
     @Test
@@ -183,7 +229,7 @@ class SnippetControllerTest(
 
         mockMvc
             .patch("/snippets/$id") {
-                header(USER_HEADER, OWNER)
+                asUser(OWNER)
                 contentType = MediaType.APPLICATION_JSON
                 content = """{"name":"suma nueva","content":"println(2);"}"""
             }.andExpect {
@@ -203,7 +249,7 @@ class SnippetControllerTest(
         mockMvc
             .multipart(HttpMethod.PATCH, "/snippets/$id") {
                 file(MockMultipartFile("file", "suma.ps", "text/plain", "println(3);".toByteArray()))
-                header(USER_HEADER, OWNER)
+                asUser(OWNER)
             }.andExpect {
                 status { isOk() }
                 jsonPath("$.name") { value("suma") }
@@ -217,7 +263,7 @@ class SnippetControllerTest(
 
         mockMvc
             .patch("/snippets/$id") {
-                header(USER_HEADER, OWNER)
+                asUser(OWNER)
                 contentType = MediaType.APPLICATION_JSON
                 content = """{"content":"error"}"""
             }.andExpect {
@@ -235,11 +281,11 @@ class SnippetControllerTest(
 
         mockMvc
             .patch("/snippets/$id") {
-                header(USER_HEADER, READER)
+                asUser(READER)
                 contentType = MediaType.APPLICATION_JSON
                 content = """{"name":"mio"}"""
             }.andExpect { status { isForbidden() } }
-        mockMvc.delete("/snippets/$id") { header(USER_HEADER, READER) }.andExpect { status { isForbidden() } }
+        mockMvc.delete("/snippets/$id") { asUser(READER) }.andExpect { status { isForbidden() } }
     }
 
     @Test
@@ -251,7 +297,7 @@ class SnippetControllerTest(
 
         mockMvc
             .get("/snippets") {
-                header(USER_HEADER, OWNER)
+                asUser(OWNER)
                 param("relation", "ALL")
             }.andExpect {
                 status { isOk() }
@@ -260,7 +306,7 @@ class SnippetControllerTest(
             }
         mockMvc
             .get("/snippets") {
-                header(USER_HEADER, OWNER)
+                asUser(OWNER)
                 param("relation", "OWNED")
                 param("name", "SUMA")
             }.andExpect {
@@ -269,7 +315,7 @@ class SnippetControllerTest(
             }
         mockMvc
             .get("/snippets") {
-                header(USER_HEADER, OWNER)
+                asUser(OWNER)
                 param("relation", "SHARED")
             }.andExpect {
                 jsonPath("$.length()") { value(1) }
@@ -281,7 +327,7 @@ class SnippetControllerTest(
     fun `the owner can delete a snippet and it disappears from everywhere`() {
         val id = createSnippet("suma", "println(1);")
 
-        mockMvc.delete("/snippets/$id") { header(USER_HEADER, OWNER) }.andExpect { status { isNoContent() } }
+        mockMvc.delete("/snippets/$id") { asUser(OWNER) }.andExpect { status { isNoContent() } }
 
         assertNull(repository.findById(id).orElse(null))
         assertTrue(contents.contents.isEmpty())
@@ -292,14 +338,14 @@ class SnippetControllerTest(
     fun `a new snippet says whether it complies with the lint rules`() {
         mockMvc
             .post("/snippets") {
-                header(USER_HEADER, OWNER)
+                asUser(OWNER)
                 contentType = MediaType.APPLICATION_JSON
                 content =
                     """{"name":"ok","language":"printscript","version":"1.1","content":"let miVar: number = 1;"}"""
             }.andExpect { jsonPath("$.lintStatus") { value("COMPLIANT") } }
         mockMvc
             .post("/snippets") {
-                header(USER_HEADER, OWNER)
+                asUser(OWNER)
                 contentType = MediaType.APPLICATION_JSON
                 content =
                     """{"name":"mal","language":"printscript","version":"1.1","content":"let mi_var: number = 1;"}"""
@@ -312,11 +358,11 @@ class SnippetControllerTest(
 
         mockMvc
             .post("/snippets") {
-                header(USER_HEADER, OWNER)
+                asUser(OWNER)
                 contentType = MediaType.APPLICATION_JSON
                 content = """{"name":"x","language":"printscript","version":"1.1","content":"println(1);"}"""
             }.andExpect {
-                status { isCreated() }
+                status { isOk() }
                 jsonPath("$.lintStatus") { value("PENDING") }
             }
         assertEquals(1, repository.count())
@@ -328,7 +374,7 @@ class SnippetControllerTest(
 
         mockMvc
             .patch("/snippets/$id") {
-                header(USER_HEADER, OWNER)
+                asUser(OWNER)
                 contentType = MediaType.APPLICATION_JSON
                 content = """{"content":"let mi_var: number = 1;"}"""
             }.andExpect { jsonPath("$.lintStatus") { value("NOT_COMPLIANT") } }
@@ -342,14 +388,14 @@ class SnippetControllerTest(
         val failing = createSnippet("no cumple", "let mi_var: number = 1;")
 
         mockMvc
-            .get("/snippets") { header(USER_HEADER, OWNER) }
+            .get("/snippets") { asUser(OWNER) }
             .andExpect {
                 jsonPath("$[0].name") { value("cumple") }
                 jsonPath("$[0].lintStatus") { value("COMPLIANT") }
             }
         mockMvc
             .get("/snippets") {
-                header(USER_HEADER, OWNER)
+                asUser(OWNER)
                 param("lintStatus", "NOT_COMPLIANT")
             }.andExpect {
                 jsonPath("$.length()") { value(1) }
@@ -364,7 +410,7 @@ class SnippetControllerTest(
 
         mockMvc
             .get("/snippets") {
-                header(USER_HEADER, OWNER)
+                asUser(OWNER)
                 param("sort", "LINT_STATUS")
             }.andExpect {
                 jsonPath("$[0].name") { value("b") }
@@ -379,7 +425,7 @@ class SnippetControllerTest(
 
         mockMvc
             .get("/snippets") {
-                header(USER_HEADER, OWNER)
+                asUser(OWNER)
                 param("sort", "LANGUAGE")
                 param("direction", "DESC")
             }.andExpect {
@@ -392,7 +438,7 @@ class SnippetControllerTest(
     fun `an unknown sort field returns 400`() {
         mockMvc
             .get("/snippets") {
-                header(USER_HEADER, OWNER)
+                asUser(OWNER)
                 param("sort", "fecha")
             }.andExpect { status { isBadRequest() } }
     }

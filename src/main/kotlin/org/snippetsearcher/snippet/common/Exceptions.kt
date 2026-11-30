@@ -8,12 +8,21 @@ class InvalidRequestException(
     message: String,
 ) : RuntimeException(message)
 
-// no vino el usuario. Hoy es el header X-User-Id, con Auth0 va a ser el token
-class MissingUserException : RuntimeException("Falta el header X-User-Id")
+// el token no dice quien es el usuario
+class MissingUserException : RuntimeException("El token no identifica a un usuario")
 
 class SnippetNotFoundException(
     id: UUID,
 ) : RuntimeException("No existe el snippet $id")
+
+// el test no existe, o es de otro snippet
+class SnippetTestNotFoundException(
+    id: UUID,
+) : RuntimeException("No existe el test $id")
+
+class JobNotFoundException(
+    id: UUID,
+) : RuntimeException("No existe el job $id")
 
 // tiene acceso de lectura pero intenta algo que solo puede hacer el owner
 class ForbiddenException(

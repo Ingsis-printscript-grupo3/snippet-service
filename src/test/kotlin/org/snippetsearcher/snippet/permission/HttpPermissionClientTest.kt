@@ -2,6 +2,7 @@ package org.snippetsearcher.snippet.permission
 
 import org.junit.jupiter.api.Test
 import org.snippetsearcher.snippet.common.DownstreamException
+import org.snippetsearcher.snippet.common.InvalidRequestException
 import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -37,6 +38,39 @@ class HttpPermissionClientTest {
         client.grantOwner(snippetId, "u1")
 
         server.verify()
+    }
+
+    @Test
+    fun `sharing posts a READ permission over the snippet`() {
+        server
+            .expect(requestTo("http://permission/internal/permissions"))
+            .andExpect(method(HttpMethod.POST))
+            .andExpect(jsonPath("$.userId").value("u2"))
+            .andExpect(jsonPath("$.type").value("READ"))
+            .andRespond(withStatus(HttpStatus.CREATED))
+
+        client.grantRead(snippetId, "u2")
+
+        server.verify()
+    }
+
+    @Test
+    fun `sharing with a user that does not exist is not a downstream failure`() {
+        server
+            .expect(requestTo("http://permission/internal/permissions"))
+            .andRespond(withStatus(HttpStatus.UNPROCESSABLE_CONTENT))
+
+        assertFailsWith<InvalidRequestException> { client.grantRead(snippetId, "nadie") }
+    }
+
+    // Auth0 caido llega como 503 del permission-service
+    @Test
+    fun `sharing while the user directory is down is a downstream failure`() {
+        server
+            .expect(requestTo("http://permission/internal/permissions"))
+            .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE))
+
+        assertFailsWith<DownstreamException> { client.grantRead(snippetId, "u2") }
     }
 
     @Test

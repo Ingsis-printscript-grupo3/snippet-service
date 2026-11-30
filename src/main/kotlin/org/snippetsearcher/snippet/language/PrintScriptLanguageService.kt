@@ -15,20 +15,45 @@ const val PRINTSCRIPT = "printscript"
 class PrintScriptLanguageService(
     private val client: RestClient,
 ) : LanguageService {
+    override val extension = "ps"
+    override val defaultVersion = "1.1"
+
     override fun validate(
         version: String,
         content: String,
     ): ValidationResult = post("/validations", SnippetRequest(PRINTSCRIPT, version, content))
 
-    // sin rules: el printscript-service corre las predeterminadas
+    // rules viaja siempre, aunque este vacio: sin el campo el printscript-service correria las predeterminadas
     override fun lint(
         version: String,
         content: String,
-    ): LintResult = post("/lintings", SnippetRequest(PRINTSCRIPT, version, content))
+        rules: Map<String, Any?>,
+    ): LintResult = post("/lintings", LintRequest(PRINTSCRIPT, version, content, rules))
+
+    override fun execute(
+        version: String,
+        content: String,
+        inputs: List<String>,
+    ): ExecutionResult = post("/executions", ExecuteRequest(PRINTSCRIPT, version, content, inputs))
+
+    override fun format(
+        version: String,
+        content: String,
+        rules: Map<String, Any?>,
+    ): FormattingResult = post("/formattings", FormatRequest(PRINTSCRIPT, version, content, rules))
+
+    override fun rules(type: RuleType): List<RuleDefinition> =
+        callService("printscript-service") {
+            client
+                .get()
+                .uri("/rules?type={type}", type.name)
+                .retrieve()
+                .body<List<RuleDefinition>>()!!
+        }
 
     private inline fun <reified T : Any> post(
         path: String,
-        request: SnippetRequest,
+        request: Any,
     ): T =
         callService("printscript-service") {
             try {
@@ -50,6 +75,27 @@ class PrintScriptLanguageService(
         val language: String,
         val version: String,
         val content: String,
+    )
+
+    data class LintRequest(
+        val language: String,
+        val version: String,
+        val content: String,
+        val rules: Map<String, Any?>,
+    )
+
+    data class FormatRequest(
+        val language: String,
+        val version: String,
+        val content: String,
+        val rules: Map<String, Any?>,
+    )
+
+    data class ExecuteRequest(
+        val language: String,
+        val version: String,
+        val content: String,
+        val inputs: List<String>,
     )
 
     data class RemoteError(

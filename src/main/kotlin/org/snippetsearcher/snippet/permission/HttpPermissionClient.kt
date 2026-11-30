@@ -1,7 +1,10 @@
 package org.snippetsearcher.snippet.permission
 
+import org.snippetsearcher.snippet.common.InvalidRequestException
 import org.snippetsearcher.snippet.common.callService
+import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
+import org.springframework.web.client.HttpClientErrorException
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.body
 import java.util.UUID
@@ -26,6 +29,28 @@ class HttpPermissionClient(
                 .body(GrantRequest(RESOURCE_TYPE, snippetId.toString(), userId, "OWNER"))
                 .retrieve()
                 .toBodilessEntity()
+        }
+    }
+
+    // el permission-service verifica que el usuario exista y contesta 422 si no:
+    // para quien llama es un pedido invalido, como pedir un lenguaje que no existe
+    override fun grantRead(
+        snippetId: UUID,
+        userId: String,
+    ) {
+        callService(SERVICE) {
+            try {
+                client
+                    .post()
+                    .uri("/internal/permissions")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(GrantRequest(RESOURCE_TYPE, snippetId.toString(), userId, "READ"))
+                    .retrieve()
+                    .toBodilessEntity()
+            } catch (e: HttpClientErrorException) {
+                if (e.statusCode != HttpStatus.UNPROCESSABLE_CONTENT) throw e
+                throw InvalidRequestException("El usuario '$userId' no existe")
+            }
         }
     }
 
