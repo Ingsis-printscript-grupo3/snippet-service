@@ -115,6 +115,11 @@ class SnippetService(
         // la fila se borra recien al confirmar la transaccion: si algo falla antes, el owner la sigue viendo
         // (su acceso sale de la fila) y puede reintentar el delete
         access.revokeAll(snippet.id)
+        // la copia formateada siempre, aunque formattedKey sea null: editar el codigo o cambiar las reglas de
+        // formato lo ponen en null pero no borran la copia vieja del bucket. Si nunca se formateo, el delete no
+        // encuentra nada. Va antes que el original: si falla la segunda llamada, el snippet conserva su codigo
+        // (solo la descarga formateada falla hasta que se reintente el delete)
+        contents.delete(snippet.formattedContentKey)
         contents.delete(snippet.contentKey)
         repository.delete(snippet)
     }
