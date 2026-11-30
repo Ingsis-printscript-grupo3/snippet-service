@@ -57,8 +57,9 @@ jobs:
   deploy:
     needs: publish
     runs-on: ubuntu-latest
-    # el environment se llama igual que la rama. El de prod guarda los secrets de la VM de prod y solo
-    # acepta la rama prod: un workflow de otra rama no los puede leer. Los de dev siguen como estaban
+    # el environment se llama igual que la rama. Hoy no restringe nada: los secrets de las dos VMs son
+    # de la organizacion y cualquier rama los puede leer. Esta para que los de prod puedan pasar a un
+    # environment prod que solo acepte la rama prod sin tocar este archivo (ADR-018 de infra, "Pendiente")
     environment: ${{ github.ref_name }}
     # no usa el token de GitHub: solo entra por SSH a la VM
     permissions: {}
