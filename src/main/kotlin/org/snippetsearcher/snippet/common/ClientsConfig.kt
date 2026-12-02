@@ -13,6 +13,7 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.web.client.RestClient
 
 // arma un cliente por servicio externo. Las URLs salen de application.properties (variables de entorno)
+// larga vida a messi
 @Configuration
 class ClientsConfig(
     private val builder: RestClient.Builder,
