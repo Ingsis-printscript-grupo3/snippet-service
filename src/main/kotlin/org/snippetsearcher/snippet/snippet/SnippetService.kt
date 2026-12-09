@@ -121,7 +121,7 @@ class SnippetService(
         // la copia formateada siempre, aunque formattedKey sea null: editar el codigo o cambiar las reglas de
         // formato lo ponen en null pero no borran la copia vieja del bucket. Si nunca se formateo, el delete no
         // encuentra nada. Va antes que el original: si falla la segunda llamada, el snippet conserva su codigo
-        // (solo la descarga formateada falla hasta que se reintente el delete)
+        // (si tenia copia formateada, verlo y la descarga formateada fallan hasta que se reintente el delete)
         contents.delete(snippet.formattedContentKey)
         contents.delete(snippet.contentKey)
         repository.delete(snippet)
