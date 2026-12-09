@@ -82,13 +82,16 @@ class SnippetService(
         return snippet.toResponse(content)
     }
 
+    // US12: si el formateo masivo ya dejo una copia formateada, el editor muestra esa. El original no se pisa:
+    // la descarga "original" lo sigue sirviendo (US13). La copia se borra al editar el codigo o al cambiar las
+    // reglas de formato, y ahi se vuelve a ver el original hasta que termine el job siguiente
     @Transactional(readOnly = true)
     fun get(
         userId: String,
         id: UUID,
     ): SnippetResponse {
         val snippet = access.readable(id, userId)
-        return snippet.toResponse(contents.get(snippet.contentKey))
+        return snippet.toResponse(contents.get(snippet.formattedKey ?: snippet.contentKey))
     }
 
     // US5: el permission-service sabe a que snippets accede el usuario, la base sabe como se llaman
@@ -118,7 +121,7 @@ class SnippetService(
         // la copia formateada siempre, aunque formattedKey sea null: editar el codigo o cambiar las reglas de
         // formato lo ponen en null pero no borran la copia vieja del bucket. Si nunca se formateo, el delete no
         // encuentra nada. Va antes que el original: si falla la segunda llamada, el snippet conserva su codigo
-        // (solo la descarga formateada falla hasta que se reintente el delete)
+        // (si tenia copia formateada, verlo y la descarga formateada fallan hasta que se reintente el delete)
         contents.delete(snippet.formattedContentKey)
         contents.delete(snippet.contentKey)
         repository.delete(snippet)
