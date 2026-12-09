@@ -4,8 +4,11 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.snippetsearcher.snippet.rule.LintViolationRepository
 import org.snippetsearcher.snippet.rule.RuleConfigRepository
+import org.snippetsearcher.snippet.rule.RuleService
+import org.snippetsearcher.snippet.snippet.DownloadVersion
 import org.snippetsearcher.snippet.snippet.LintStatus
 import org.snippetsearcher.snippet.snippet.Snippet
+import org.snippetsearcher.snippet.snippet.SnippetDownloadService
 import org.snippetsearcher.snippet.snippet.SnippetRepository
 import org.snippetsearcher.snippet.snippet.SnippetService
 import org.snippetsearcher.snippet.snippet.UpdateSnippetRequest
@@ -44,6 +47,10 @@ class BulkJobFlowTest {
     @Autowired private lateinit var resultService: BulkJobResultService
 
     @Autowired private lateinit var snippetService: SnippetService
+
+    @Autowired private lateinit var downloads: SnippetDownloadService
+
+    @Autowired private lateinit var ruleService: RuleService
 
     @Autowired private lateinit var snippets: SnippetRepository
 
@@ -123,6 +130,44 @@ class BulkJobFlowTest {
         assertEquals("let x: number = 1;", contents.get("${s1.id}/formatted"))
     }
 
+    // US12: Eliseo cambia una regla de formato y, cuando el job termina, abre el snippet y lo ve formateado.
+    // Antes del arreglo el resultado quedaba en la copia <id>/formatted y el editor seguia leyendo el original
+    @Test
+    fun `after the format job the snippet shows the formatted code and keeps the original for download`() {
+        val s1 = seedSnippet("u1", "let x:number=1;")
+        val jobId = runningFormatJobFor(s1)
+
+        resultService.applyFormatResult(
+            FormatResultMessage(jobId, s1.id, s1.updatedAt, "let x: number = 1;", emptyList()),
+        )
+
+        assertEquals(BulkJobStatus.DONE, jobs.findByIdOrNull(jobId)!!.status)
+        assertEquals("let x: number = 1;", snippetService.get("u1", s1.id).content)
+        // US13: el original no se pisa, se sigue pudiendo bajar
+        assertEquals("let x:number=1;", downloads.download("u1", s1.id, DownloadVersion.ORIGINAL).content)
+        assertEquals("let x: number = 1;", downloads.download("u1", s1.id, DownloadVersion.FORMATTED).content)
+    }
+
+    // la copia formateada es de un codigo y unas reglas: si cambia cualquiera de los dos deja de valer
+    @Test
+    fun `the formatted copy stops showing once the code or the format rules change`() {
+        val edited = seedSnippet("u1", "let x:number=1;")
+        val jobId = runningFormatJobFor(edited)
+        resultService.applyFormatResult(
+            FormatResultMessage(jobId, edited.id, edited.updatedAt, "let x: number = 1;", emptyList()),
+        )
+        snippetService.update("u1", edited.id, UpdateSnippetRequest(content = "let y:number=2;"))
+        assertEquals("let y:number=2;", snippetService.get("u1", edited.id).content)
+
+        val reformatted = seedSnippet("u1", "let z:number=3;")
+        val secondJob = runningFormatJobFor(reformatted)
+        resultService.applyFormatResult(
+            FormatResultMessage(secondJob, reformatted.id, reformatted.updatedAt, "let z: number = 3;", emptyList()),
+        )
+        ruleService.updateRules("u1", "formatting", "printscript", emptyList())
+        assertEquals("let z:number=3;", snippetService.get("u1", reformatted.id).content)
+    }
+
     @Test
     fun `lint result ignores stale snippetVersion and DLQ marks FAILED`() {
         val s1 = seedSnippet("u1", "let x: number = 1;")
@@ -189,6 +234,24 @@ class BulkJobFlowTest {
         assertEquals(TestStatus.FAILED, savedTest.status)
         assertNotNull(savedTest.lastRunAt)
         assertEquals(updated.id, s1.id)
+    }
+
+    // un job de formato con un solo item pendiente: el del snippet
+    private fun runningFormatJobFor(snippet: Snippet): UUID {
+        val jobId = UUID.randomUUID()
+        jobs.save(
+            BulkJob(
+                jobId,
+                snippet.ownerId,
+                "FORMAT",
+                "printscript",
+                total = 1,
+                status = BulkJobStatus.RUNNING,
+                createdAt = Instant.now(),
+            ),
+        )
+        items.save(BulkJobItem(BulkJobItemId(jobId, snippet.id), BulkJobItemStatus.PENDING))
+        return jobId
     }
 
     private fun seedSnippet(

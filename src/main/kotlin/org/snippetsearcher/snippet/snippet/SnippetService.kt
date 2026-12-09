@@ -82,13 +82,16 @@ class SnippetService(
         return snippet.toResponse(content)
     }
 
+    // US12: si el formateo masivo ya dejo una copia formateada, el editor muestra esa. El original no se pisa:
+    // la descarga "original" lo sigue sirviendo (US13). La copia se borra al editar el codigo o al cambiar las
+    // reglas de formato, y ahi se vuelve a ver el original hasta que termine el job siguiente
     @Transactional(readOnly = true)
     fun get(
         userId: String,
         id: UUID,
     ): SnippetResponse {
         val snippet = access.readable(id, userId)
-        return snippet.toResponse(contents.get(snippet.contentKey))
+        return snippet.toResponse(contents.get(snippet.formattedKey ?: snippet.contentKey))
     }
 
     // US5: el permission-service sabe a que snippets accede el usuario, la base sabe como se llaman
