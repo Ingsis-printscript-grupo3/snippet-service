@@ -5,112 +5,18 @@ on:
     branches: [dev, prod]
   workflow_dispatch:
 
-env:
-  # ghcr exige el nombre en minusculas
-  IMAGE: ghcr.io/ingsis-printscript-grupo3/snippet-service
-
-permissions:
-  contents: read
-  packages: write
-
-# los runs de una misma rama corren de a uno: si se mergean dos PRs seguidos, el deploy del
-# commit viejo no termina en paralelo con el del nuevo y lo pisa. Un run que todavia espera
-# se cancela cuando llega uno mas nuevo, que ya trae sus cambios
+# los runs de una misma rama corren de a uno, asi un deploy viejo no pisa a uno nuevo
 concurrency:
   group: cd-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
-  publish:
-    # a mano solo tiene sentido en las ramas que publican
-    if: github.ref_name == 'dev' || github.ref_name == 'prod'
-    runs-on: ubuntu-latest
-    outputs:
-      digest: ${{ steps.build.outputs.digest }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Log in to ghcr.io
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Set up Buildx
-        uses: docker/setup-buildx-action@v3
-
-      # un tag con el nombre de la rama, que se pisa, y otro con el commit, que queda fijo
-      - name: Build and push
-        id: build
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          push: true
-          tags: |
-            ${{ env.IMAGE }}:${{ github.ref_name }}
-            ${{ env.IMAGE }}:${{ github.sha }}
-
-  # deploya este servicio, y solo este, en la VM del ambiente de la rama: un merge a dev va a la VM de
-  # dev y uno a prod, a la de prod. El resto del stack no se toca
-  deploy:
-    needs: publish
-    runs-on: ubuntu-latest
-    # el environment se llama igual que la rama. Hoy no restringe nada: los secrets de las dos VMs son
-    # de la organizacion y cualquier rama los puede leer. Esta para que los de prod puedan pasar a un
-    # environment prod que solo acepte la rama prod sin tocar este archivo (ADR-018 de infra, "Pendiente")
-    environment: ${{ github.ref_name }}
-    # no usa el token de GitHub: solo entra por SSH a la VM
-    permissions: {}
-    steps:
-      - name: Actualizar este servicio en el Swarm
-        env:
-          SERVICE: snippet-searcher_snippet-service
-          # el tag de la rama y el digest de esta build, juntos. El digest fija la imagen exacta de este
-          # commit. Y el string queda igual al que arma el docker stack deploy de infra al resolver
-          # :<rama>, asi que ese deploy no ve nada distinto y no reinicia el servicio. Con :<sha> los
-          # strings no coinciden, y el siguiente deploy de infra lo reiniciaria aunque la imagen sea la misma
-          IMAGE_REF: ${{ env.IMAGE }}:${{ github.ref_name }}@${{ needs.publish.outputs.digest }}
-          DEV_HOST: ${{ secrets.VM_DEV_HOST }}
-          DEV_USER: ${{ secrets.VM_USER }}
-          DEV_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
-          PROD_HOST: ${{ secrets.VM_PROD_HOST }}
-          PROD_USER: ${{ secrets.VM_PROD_USER }}
-          PROD_SSH_KEY: ${{ secrets.VM_PROD_SSH_KEY }}
-        run: |
-          case "$IMAGE_REF" in
-            *@sha256:*) ;;
-            *) echo "::error::El job publish no devolvio el digest de la imagen"; exit 1 ;;
-          esac
-          case "$GITHUB_REF_NAME" in
-            dev)  host=$DEV_HOST;  user=$DEV_USER;  key=$DEV_SSH_KEY;  set -- VM_DEV_HOST VM_USER VM_SSH_KEY ;;
-            prod) host=$PROD_HOST; user=$PROD_USER; key=$PROD_SSH_KEY; set -- VM_PROD_HOST VM_PROD_USER VM_PROD_SSH_KEY ;;
-            *) echo "::error::No hay VM para la rama $GITHUB_REF_NAME"; exit 1 ;;
-          esac
-          # sin un secret de su ambiente falla aca y dice cual, en vez de conectarse a la VM del otro
-          faltan=""
-          [ -n "$host" ] || faltan="$faltan $1"
-          [ -n "$user" ] || faltan="$faltan $2"
-          [ -n "$key" ] || faltan="$faltan $3"
-          if [ -n "$faltan" ]; then
-            echo "::error::Faltan secrets de la VM de $GITHUB_REF_NAME:$faltan"
-            exit 1
-          fi
-          mkdir -p ~/.ssh
-          printf '%s\n' "$key" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          # todavia acepta cualquier host key: verificarla necesita un secret mas por VM, y queda pendiente
-          vm() { ssh -o StrictHostKeyChecking=no -i ~/.ssh/deploy_key "$user@$host" "$@"; }
-
-          vm "docker service update --image $IMAGE_REF $SERVICE"
-
-          # docker service update sale con 0 aunque Swarm haya vuelto a la imagen anterior (la nueva no
-          # paso el healthcheck y hubo rollback). Por eso se mira que imagen quedo
-          imagen=$(vm "docker service inspect --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}' $SERVICE")
-          if [ "$imagen" != "$IMAGE_REF" ]; then
-            estado=$(vm "docker service inspect --format '{{if .UpdateStatus}}{{.UpdateStatus.State}}{{end}}' $SERVICE")
-            echo "::error::$SERVICE no quedo con la imagen nueva: corre $imagen (estado del update: ${estado:-ninguno})"
-            exit 1
-          fi
-          echo "\`$SERVICE\` en la VM de $GITHUB_REF_NAME: \`$IMAGE_REF\` (commit $GITHUB_SHA)" >> "$GITHUB_STEP_SUMMARY"
+  cd:
+    uses: Ingsis-printscript-grupo3/ci-cd/.github/workflows/docker-cd.yml@main
+    permissions:
+      contents: read
+      packages: write
+    with:
+      image: snippet-service
+      swarm-service: snippet-searcher_snippet-service
+    secrets: inherit
