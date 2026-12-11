@@ -24,14 +24,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-// El runner contra un Redis de verdad, en un contenedor. El ack, el reclamo de pendientes, la DLQ y el NOGROUP
-// son comportamiento de Redis: con un fake se probaria lo que el fake cree que hace Redis. Necesita Docker.
-//
-// El runner no corre solo: el poll automatico arranca recien a la hora, y cada test llama a pollAll() cuando
-// quiere. Asi no hay sleeps ni carreras. La excepcion es el test del scheduler, que espera con un timeout.
-//
-// El runner es el mismo codigo en snippet-service y en printscript-service, y este test tambien: los dos archivos
-// solo difieren en el package. Si se cambia uno, cambiar el otro.
+// El runner contra un Redis de verdad, en un contenedor: el ack, el reclamo de pendientes, la DLQ y el
+// NOGROUP son comportamiento de Redis. Necesita Docker. Cada test llama a pollAll() cuando quiere, asi
+// no hay sleeps ni carreras; la excepcion es el test del scheduler, que espera con un timeout.
+// Igual en snippet-service y en printscript-service, salvo el package: si se cambia uno, cambiar el otro.
 class RedisStreamRunnerTest {
     private val runners = mutableListOf<RedisStreamRunner>()
 

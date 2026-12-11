@@ -1,12 +1,4 @@
-# el sistema entero de Snippet Searcher: 3 servicios, sus bases y el bucket. Auth0 es externo.
-#
-# Los otros dos servicios se construyen desde su repo, asi que los tres tienen que estar clonados
-# uno al lado del otro:
-#   IngenieriaSistemas/
-#   ├── snippet-service/      <- este repo
-#   ├── printscript-service/
-#   └── permission-service/
-#
+# el sistema entero de Snippet Searcher: 3 servicios, sus bases y el bucket
 # Antes de levantarlo: cp .env.example .env y completar el token de GitHub.
 #   docker compose up --build
 
