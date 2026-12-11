@@ -5,36 +5,8 @@ on:
     branches: [dev, prod]
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 jobs:
-  check:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
-        with:
-          java-version: "21"
-          distribution: temurin
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      # check corre ktlint, detekt, los tests y la verificacion de coverage (JaCoCo, 80%)
-      - name: Run checks
-        run: ./gradlew check
-
-      # el reporte de coverage y el de tests quedan para bajar desde la pagina del run, aunque check falle:
-      # si el umbral no se cumple, se ve que bajo sin reproducirlo en local
-      - name: Upload test and coverage reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: reports
-          path: |
-            build/reports/jacoco/test/html
-            build/reports/tests/test
+  ci:
+    uses: Ingsis-printscript-grupo3/ci-cd/.github/workflows/gradle-ci.yml@main
+    permissions:
+      contents: read
