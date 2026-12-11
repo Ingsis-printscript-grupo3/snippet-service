@@ -130,7 +130,7 @@ class BulkJobFlowTest {
         assertEquals("let x: number = 1;", contents.get("${s1.id}/formatted"))
     }
 
-    // US12: Eliseo cambia una regla de formato y, cuando el job termina, abre el snippet y lo ve formateado.
+    // US12: al cambiar una regla de formato, cuando el job termina el snippet se ve formateado.
     // Antes del arreglo el resultado quedaba en la copia <id>/formatted y el editor seguia leyendo el original
     @Test
     fun `after the format job the snippet shows the formatted code and keeps the original for download`() {

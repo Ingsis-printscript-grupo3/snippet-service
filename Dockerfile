@@ -34,11 +34,9 @@ ENV NEW_RELIC_LOG_FILE_NAME=STDOUT
 
 EXPOSE 8080
 
-# Docker (y despues Swarm) sabe si el servicio esta sano, no solo si el proceso corre: el compose puede
-# esperar con service_healthy y Swarm reemplaza el contenedor si deja de responder. curl ya viene en la
-# imagen base. 120s de start-period: medido en la VM de dev, desde que arranca el contenedor hasta
-# que Tomcat responde pasan ~32s, y Flyway suma. Con 40s Swarm mataba el contenedor antes de que
-# terminara de arrancar, creaba otro, y entre varios arrancando a la vez no salia mas del bucle
+# Docker y Swarm saben si el servicio esta sano, no solo si el proceso corre. curl ya viene en la imagen.
+# 120s de start-period: medido en la VM de dev, Tomcat tarda ~32s y Flyway suma. Con 40s Swarm mataba el
+# contenedor antes de que terminara de arrancar y no salia mas del bucle
 HEALTHCHECK --interval=10s --timeout=3s --start-period=120s --retries=3 \
     CMD curl -fsS http://localhost:8080/actuator/health/liveness || exit 1
 
